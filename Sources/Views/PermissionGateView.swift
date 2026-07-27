@@ -69,6 +69,7 @@ struct PermissionGateView: View {
             .padding(.bottom, 40)
             .frame(maxWidth: 480)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("permissionGate")
     }
 

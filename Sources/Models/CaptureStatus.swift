@@ -146,8 +146,6 @@ struct CaptureStatus: Equatable, Sendable {
     /// Frames the compositor could not keep up with. Non-zero means the user is
     /// asking for more than the device can sustain.
     var droppedFrames: Int = 0
-
-    static let unsupported = CaptureStatus(phase: .unsupported)
 }
 
 /// A `Sendable` mirror of `ProcessInfo.ThermalState`.

@@ -185,6 +185,11 @@ final class CaptureEngine: NSObject, CaptureEngineProtocol, @unchecked Sendable 
             if previous.mirrorFrontCamera != settings.mirrorFrontCamera {
                 applyMirroring()
             }
+            if previous.preferredRearLens != settings.preferredRearLens {
+                // Re-enter through the public path so the lens change goes
+                // through the same availability check as the on-screen picker.
+                selectRearLens(settings.preferredRearLens)
+            }
             if previous.quality != settings.quality || previous.frameRate != settings.frameRate {
                 reconfigureFormats()
             }

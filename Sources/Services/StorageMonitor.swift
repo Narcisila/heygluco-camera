@@ -18,11 +18,14 @@ final class StorageMonitor {
     ///
     /// 600 MB covers a minute of 4K plus the slack `AVAssetWriter` needs to
     /// finalize the moov atom without the write failing halfway.
-    static let minimumFreeBytesToRecord: Int64 = 600 * 1_024 * 1_024
+    ///
+    /// `nonisolated` because it is a constant: the surrounding type is on the
+    /// main actor for its observable state, which says nothing about a number.
+    nonisolated static let minimumFreeBytesToRecord: Int64 = 600 * 1_024 * 1_024
 
     /// Stop an in-flight recording when free space falls below this, so the file
     /// can still be finalized rather than truncated.
-    static let criticalFreeBytes: Int64 = 250 * 1_024 * 1_024
+    nonisolated static let criticalFreeBytes: Int64 = 250 * 1_024 * 1_024
 
     /// `nonisolated(unsafe)` so `deinit` — which is never actor-isolated — can
     /// cancel the poll. Every read and write happens on the main actor, and
@@ -75,7 +78,7 @@ final class StorageMonitor {
     }
 
     /// Estimated bytes needed for `seconds` of recording at a given bit rate.
-    static func estimatedBytes(seconds: Double, bitsPerSecond: Int) -> Int64 {
+    nonisolated static func estimatedBytes(seconds: Double, bitsPerSecond: Int) -> Int64 {
         Int64((Double(bitsPerSecond) / 8 * seconds).rounded())
     }
 

@@ -21,6 +21,7 @@ struct LayoutPicker: View {
         .padding(3)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay { Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5) }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("layoutPicker")
     }
 
@@ -71,6 +72,7 @@ struct LensPicker: View {
         .padding(4)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay { Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5) }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lensPicker")
     }
 

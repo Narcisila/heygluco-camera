@@ -42,6 +42,9 @@ struct SettingsScreen: View {
                 Button("Cancel", role: .cancel) {}
             }
         }
+        // Deliberately *not* marked as an accessibility container: doing so
+        // flattens the list's rows, and the individual toggles and pickers stop
+        // being addressable by VoiceOver or by the UI tests.
         .accessibilityIdentifier("settingsScreen")
     }
 

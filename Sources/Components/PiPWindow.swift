@@ -11,7 +11,6 @@ struct PiPWindow<Content: View>: View {
 
     var placement: VideoPlacement
     var containerSize: CGSize
-    var isRecording: Bool
     var onMove: (CGPoint) -> Void
     var onCycleSize: () -> Void
     @ViewBuilder var content: () -> Content

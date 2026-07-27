@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # The committed .xcodeproj is the source of truth for cloners, but
+      # regenerating here catches a project.yml that has drifted out of sync
+      # with the files actually on disk.
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Regenerate project
+        run: xcodegen generate
+
+      - name: Fail if the project is out of date
+        run: |
+          if ! git diff --quiet -- DualCamStudio.xcodeproj; then
+            echo "::error::DualCamStudio.xcodeproj is stale — run 'make generate' and commit the result."
+            git diff --stat -- DualCamStudio.xcodeproj
+            exit 1
+          fi
+
+      # Compiles against the real iOS SDK for arm64 without needing signing.
+      - name: Build for device
+        run: |
+          xcodebuild -project DualCamStudio.xcodeproj \
+                     -scheme DualCamStudio \
+                     -destination 'generic/platform=iOS' \
+                     -configuration Debug \
+                     CODE_SIGNING_ALLOWED=NO \
+                     build
+
+      - name: Build with warnings as errors
+        run: |
+          xcodebuild -project DualCamStudio.xcodeproj \
+                     -scheme DualCamStudio \
+                     -destination 'generic/platform=iOS' \
+                     -configuration Release \
+                     CODE_SIGNING_ALLOWED=NO \
+                     SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
+                     GCC_TREAT_WARNINGS_AS_ERRORS=YES \
+                     build
+
+      - name: Run tests
+        run: |
+          xcodebuild -project DualCamStudio.xcodeproj \
+                     -scheme DualCamStudio \
+                     -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+                     -resultBundlePath TestResults.xcresult \
+                     test
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults.xcresult
+          retention-days: 7

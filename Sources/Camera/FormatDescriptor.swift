@@ -35,12 +35,19 @@ struct FormatDescriptor: Equatable, Sendable {
     /// Short edge in pixels.
     var shortEdge: Int { min(width, height) }
 
-    var pixelCount: Int { width * height }
+    /// Tolerance when matching a nominal frame rate against a reported range.
+    ///
+    /// Capture formats routinely report NTSC-derived rates — 23.976, 29.97,
+    /// 59.94, all `n × 1000/1001` — and a format that tops out at 29.97 plainly
+    /// does satisfy a request for "30". Half a frame is wide enough to absorb
+    /// every such rate (the largest gap is 0.06, at 59.94) and far narrower than
+    /// the distance between any two rates this app offers.
+    static let frameRateTolerance: Double = 0.5
 
     /// Whether the format can deliver the requested frame rate.
     func supports(frameRate: Double) -> Bool {
-        // A small tolerance absorbs the 29.97-style rates some formats report.
-        frameRate <= maxFrameRate + 0.01 && frameRate >= minFrameRate - 0.01
+        frameRate <= maxFrameRate + Self.frameRateTolerance
+            && frameRate >= minFrameRate - Self.frameRateTolerance
     }
 
     /// 8-bit bi-planar YCbCr, the two formats the compositor is built around.

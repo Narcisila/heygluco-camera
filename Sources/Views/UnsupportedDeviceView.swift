@@ -15,6 +15,7 @@ struct UnsupportedDeviceView: View {
                 comment: "Unsupported device detail"
             )
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("unsupportedDevice")
     }
 }
@@ -34,6 +35,7 @@ struct CaptureFailureView: View {
                 .buttonStyle(ProminentActionButtonStyle())
                 .accessibilityIdentifier("captureFailure.retry")
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("captureFailure")
     }
 }

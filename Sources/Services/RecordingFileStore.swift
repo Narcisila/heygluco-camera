@@ -94,19 +94,4 @@ struct RecordingFileStore: Sendable {
             }
         }
     }
-
-    /// Total bytes currently held by finished-but-unsaved recordings.
-    func retainedBytes() -> Int64 {
-        let manager = FileManager.default
-        guard let contents = try? manager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-
-        return contents.reduce(into: Int64(0)) { total, url in
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            total += Int64(size)
-        }
-    }
 }

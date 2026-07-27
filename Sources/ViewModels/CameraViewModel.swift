@@ -81,6 +81,7 @@ final class CameraViewModel {
     @ObservationIgnored private var streamTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
     @ObservationIgnored private var focusDismissTask: Task<Void, Never>?
+    @ObservationIgnored private var watchdogTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
     // MARK: - Init
@@ -106,6 +107,7 @@ final class CameraViewModel {
         for task in streamTasks { task.cancel() }
         toastDismissTask?.cancel()
         focusDismissTask?.cancel()
+        watchdogTask?.cancel()
     }
 
     /// Uses the mock engine when UI testing, or whenever the hardware cannot do
@@ -263,6 +265,7 @@ final class CameraViewModel {
         appEnvironment.haptics.recordingStarted()
         appEnvironment.setIdleTimerDisabled(true)
         appEnvironment.storage.startPolling()
+        startWatchdog()
 
         engine.startRecording(
             RecordingRequest(
@@ -277,9 +280,57 @@ final class CameraViewModel {
     func stopRecording() {
         guard status.recording.isActive else { return }
         appEnvironment.haptics.recordingStopped()
+        stopWatchdog()
+        engine.stopRecording()
+    }
+
+    private func stopWatchdog() {
+        watchdogTask?.cancel()
+        watchdogTask = nil
         appEnvironment.storage.stopPolling()
         appEnvironment.setIdleTimerDisabled(false)
-        engine.stopRecording()
+    }
+
+    /// Watches the two conditions that must end a recording early.
+    ///
+    /// Both are polled rather than observed because neither has a notification
+    /// that fires often enough to be useful: free space only changes as *this*
+    /// app writes to it, and thermal state can sit at critical for a while
+    /// before the system posts again. A second is fast enough to stop before the
+    /// disk actually fills, which is what lets the file still be finalized.
+    private func startWatchdog() {
+        watchdogTask?.cancel()
+        watchdogTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self, self.isRecording else { return }
+
+                if appEnvironment.conditions.mustStopRecording {
+                    Log.ui.notice("Stopping recording — thermal state is critical")
+                    stopRecording()
+                    showToast(
+                        kind: .warning,
+                        title: String(localized: "Recording stopped", comment: "Toast"),
+                        detail: ThermalLevel.critical.message
+                    )
+                    return
+                }
+
+                if appEnvironment.storage.isCriticallyLow {
+                    Log.ui.notice("Stopping recording — free space is critically low")
+                    stopRecording()
+                    showToast(
+                        kind: .warning,
+                        title: String(localized: "Recording stopped", comment: "Toast"),
+                        detail: String(
+                            localized: "Storage is nearly full. What you recorded so far has been saved.",
+                            comment: "Toast detail"
+                        )
+                    )
+                    return
+                }
+            }
+        }
     }
 
     func select(layout newLayout: VideoLayout) {
@@ -358,7 +409,6 @@ final class CameraViewModel {
                 for await status in stream {
                     guard let self else { return }
                     self.status = status
-                    self.reactToConditions()
                 }
             }
         )
@@ -420,18 +470,6 @@ final class CameraViewModel {
                 detail: nil
             )
         }
-    }
-
-    /// Reacts to thermal state changes reported alongside status updates.
-    private func reactToConditions() {
-        guard isRecording, appEnvironment.conditions.mustStopRecording else { return }
-        Log.ui.notice("Stopping recording — thermal state is critical")
-        stopRecording()
-        showToast(
-            kind: .warning,
-            title: String(localized: "Recording stopped", comment: "Toast"),
-            detail: ThermalLevel.critical.message
-        )
     }
 
     // MARK: - Saving

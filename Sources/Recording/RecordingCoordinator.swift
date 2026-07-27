@@ -100,10 +100,6 @@ final class RecordingCoordinator: @unchecked Sendable {
         channels[.merged]?.duration ?? 0
     }
 
-    var hasWrittenFrames: Bool {
-        channels[.merged]?.hasWrittenFrames ?? false
-    }
-
     /// Swaps the composition. Safe at any point during a recording.
     func update(layout: LayoutConfiguration) {
         self.layout = layout

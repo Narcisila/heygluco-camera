@@ -14,7 +14,6 @@ struct CameraScreen: View {
     @Environment(AppEnvironment.self) private var appEnvironment
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(DeviceConditionMonitor.self) private var conditions
-    @Environment(StorageMonitor.self) private var storage
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var orientation = InterfaceOrientationTracker()
@@ -38,9 +37,14 @@ struct CameraScreen: View {
             model?.startIfNeeded()
         }
         .onChange(of: scenePhase) { _, phase in
+            // Only `.background` tears the session down. `.inactive` fires for
+            // Control Centre, the app switcher and notification banners — all
+            // moments the user expects to come straight back to a live preview,
+            // not to a black frame that has to restart.
             switch phase {
             case .active: model?.handleForegrounding()
-            case .background, .inactive: model?.handleBackgrounding()
+            case .background: model?.handleBackgrounding()
+            case .inactive: break
             @unknown default: break
             }
         }
@@ -53,6 +57,7 @@ struct CameraScreen: View {
         .sheet(isPresented: $isShowingSettings) {
             SettingsScreen()
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cameraScreen")
     }
 
@@ -105,6 +110,26 @@ struct CameraScreen: View {
             .overlay(alignment: .leading) {
                 exposureOverlay(for: model, stage: stage, container: proxy.size)
             }
+            .overlay(alignment: .bottom) {
+                lensOverlay(for: model, stage: stage, container: proxy.size)
+            }
+        }
+    }
+
+    /// The lens picker, floating over the bottom of the preview.
+    ///
+    /// Overlaid rather than stacked below: on a tall phone the preview is
+    /// already letterboxed to 16:9, and every row of chrome underneath it eats
+    /// directly into how big that preview can be.
+    @ViewBuilder
+    private func lensOverlay(for model: CameraViewModel, stage: CGSize, container: CGSize) -> some View {
+        if model.showsLensPicker {
+            LensPicker(
+                options: model.availableLenses,
+                selection: model.status.activeLens
+            ) { model.select(lens: $0) }
+                .padding(.bottom, 14)
+                .offset(y: -(container.height - stage.height) / 2)
         }
     }
 
@@ -122,7 +147,6 @@ struct CameraScreen: View {
                     PiPWindow(
                         placement: placement,
                         containerSize: stage,
-                        isRecording: model.isRecording,
                         onMove: { model.movePiP(to: $0) },
                         onCycleSize: { model.cyclePiPSize() }
                     ) {
@@ -218,13 +242,6 @@ struct CameraScreen: View {
         VStack(spacing: 16) {
             HStack(spacing: Theme.controlSpacing) {
                 utilityButtons(for: model)
-            }
-
-            if model.showsLensPicker {
-                LensPicker(
-                    options: model.availableLenses,
-                    selection: model.status.activeLens
-                ) { model.select(lens: $0) }
             }
 
             HStack {

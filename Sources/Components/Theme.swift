@@ -13,9 +13,6 @@ enum Theme {
     /// rather than "error".
     static let recordRed = Color(red: 1.0, green: 0.231, blue: 0.188)
 
-    /// Controls sit on this when a material is too subtle.
-    static let controlScrim = Color.black.opacity(0.35)
-
     /// Text and glyphs over live video.
     static let onVideo = Color.white
 
@@ -23,14 +20,11 @@ enum Theme {
 
     // MARK: Metrics
 
-    /// Minimum tap target. 44pt is the HIG floor; the primary controls are
-    /// deliberately larger because they are used one-handed while filming.
-    static let minimumHitTarget: CGFloat = 44
-
+    /// The primary controls are deliberately larger than the 44pt HIG floor,
+    /// because they are pressed one-handed while filming.
     static let controlSize: CGFloat = 52
     static let recordButtonSize: CGFloat = 78
     static let cornerRadius: CGFloat = 18
-    static let compactCornerRadius: CGFloat = 12
     static let screenMargin: CGFloat = 20
     static let controlSpacing: CGFloat = 14
 

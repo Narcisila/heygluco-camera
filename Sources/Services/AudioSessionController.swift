@@ -60,13 +60,4 @@ final class AudioSessionController: @unchecked Sendable {
         }
     }
 
-    /// The audio format actually in use, for logging and writer configuration.
-    var currentSampleRate: Double { session.sampleRate }
-
-    /// Whether an external microphone (wired or USB-C) is providing input.
-    var isUsingExternalInput: Bool {
-        session.currentRoute.inputs.contains { input in
-            input.portType != .builtInMic
-        }
-    }
 }

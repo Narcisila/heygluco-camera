@@ -30,8 +30,17 @@ enum LaunchArgument: String {
     /// Run against ``MockCaptureEngine`` instead of real hardware, so the UI can
     /// be driven in the Simulator where `AVCaptureMultiCamSession` does not exist.
     case useMockCamera = "-DCSUseMockCamera"
-    /// Start from factory-default settings rather than whatever is persisted.
+
+    /// Start from factory-default settings rather than whatever is persisted, so
+    /// a test never inherits state from the run before it.
     case resetSettings = "-DCSResetSettings"
+
+    /// Report camera and microphone access as already granted.
+    ///
+    /// This skips the permission gate so tests can reach the camera screen
+    /// without driving a system alert — which is the flakiest thing in any iOS
+    /// UI test suite. Tests that care about the gate simply omit this flag.
+    case grantPermissions = "-DCSGrantPermissions"
 
     var isPresent: Bool {
         ProcessInfo.processInfo.arguments.contains(rawValue)

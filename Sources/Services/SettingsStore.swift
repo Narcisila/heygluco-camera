@@ -53,6 +53,7 @@ final class SettingsStore {
     }
 
     private static func load(from defaults: UserDefaults) -> AppSettings {
+        guard !LaunchArgument.resetSettings.isPresent else { return .default }
         guard let data = defaults.data(forKey: storageKey) else { return .default }
         do {
             return try JSONDecoder().decode(AppSettings.self, from: data)

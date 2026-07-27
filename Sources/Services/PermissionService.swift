@@ -45,6 +45,12 @@ final class PermissionService {
 
     /// Re-reads the current authorization state, e.g. after returning from Settings.
     func refresh() {
+        guard !LaunchArgument.grantPermissions.isPresent else {
+            camera = .granted
+            microphone = .granted
+            photoLibraryAdd = .granted
+            return
+        }
         camera = Self.status(AVCaptureDevice.authorizationStatus(for: .video))
         microphone = Self.recordPermissionStatus()
         photoLibraryAdd = Self.status(PHPhotoLibrary.authorizationStatus(for: .addOnly))

@@ -15,10 +15,6 @@ struct RecordingResult: Equatable, Sendable {
     var duration: TimeInterval
     var files: [RecordedFile]
 
-    var mergedFile: RecordedFile? {
-        files.first { $0.kind == .merged }
-    }
-
     var totalBytes: Int64 {
         files.reduce(0) { $0 + $1.byteCount }
     }

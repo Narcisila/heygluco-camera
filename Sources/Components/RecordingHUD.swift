@@ -22,6 +22,9 @@ struct RecordingHUD: View {
             HStack(spacing: 10) {
                 storagePill
                 Spacer(minLength: 0)
+                if isRecording, droppedFrames > 0 {
+                    droppedFramesPill
+                }
                 if let warning = thermalState.message, thermalState.shouldWarnUser {
                     warningPill(warning)
                 }
@@ -29,6 +32,22 @@ struct RecordingHUD: View {
         }
         .animation(Theme.transition, value: isRecording)
         .animation(Theme.transition, value: thermalState)
+        .animation(Theme.transition, value: droppedFrames > 0)
+    }
+
+    /// Surfaced rather than hidden: dropped frames mean the device cannot
+    /// sustain the chosen settings, and the fix — a lower resolution or frame
+    /// rate — is something only the user can decide to make.
+    private var droppedFramesPill: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .semibold))
+            Text("\(droppedFrames) dropped")
+        }
+        .hudCapsule()
+        .foregroundStyle(.orange)
+        .accessibilityIdentifier("droppedFramesBadge")
+        .accessibilityLabel("\(droppedFrames) frames dropped — try a lower resolution or frame rate")
     }
 
     @ViewBuilder

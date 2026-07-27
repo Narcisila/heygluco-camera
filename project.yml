@@ -51,7 +51,11 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sathyasankar.DualCamStudio
-        PRODUCT_NAME: DualCam Studio
+        # The bundle and executable are named without a space so that TEST_HOST
+        # and the launch/install tooling resolve cleanly. The name the user sees
+        # on the Home Screen comes from CFBundleDisplayName in Info.plist.
+        PRODUCT_NAME: DualCamStudio
+        PRODUCT_MODULE_NAME: DualCamStudio
         INFOPLIST_FILE: Sources/App/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
