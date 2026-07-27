@@ -113,6 +113,12 @@ Full instructions — including the command-line route — are in
 > Simulator; the app detects this and shows an explanation rather than pretending.
 > Needs an iPhone XS or later.
 
+**Verified on device:** iPhone 16 Pro Max (A18 Pro, iOS 26.5) records **4K at
+30 fps on both cameras simultaneously** — the top rung of the ladder, granted
+outright — and saves to Photos. What your own phone negotiates is shown live under
+**Settings › Capture Status**, together with the `hardwareCost` the whole
+negotiation exists to keep at or below 1.00.
+
 ### Commands
 
 | | |

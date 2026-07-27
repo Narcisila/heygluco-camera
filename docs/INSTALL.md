@@ -42,9 +42,27 @@ to open it until you trust the certificate:
 ### If you are on a free Apple ID
 
 The provisioning profile expires after **7 days**. When the app stops launching,
-rebuild from Xcode — nothing is lost, and your recordings stay in Photos.
+rebuild and reinstall — nothing is lost, and your recordings stay in Photos.
 
 A paid Developer Program membership extends this to a year.
+
+### Installing on a second iPhone
+
+Nothing special is required. Connect the other phone, enable Developer Mode on it,
+and run the install again — Xcode adds the new device to the same provisioning
+profile automatically:
+
+```bash
+make install                    # auto-selects the only connected device
+scripts/install-device.sh <udid>  # or name one explicitly
+```
+
+Each phone needs its own **Trust** step under Settings › General › VPN & Device
+Management the first time.
+
+Do not expect identical capture settings on both. Format negotiation is per-device
+and per-launch, so an older phone will quietly land on a lower rung — check
+**Settings › Capture Status** to see where it ended up.
 
 ---
 

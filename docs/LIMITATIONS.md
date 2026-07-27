@@ -15,8 +15,18 @@ black preview. UI development is still possible through `MockCaptureEngine`.
 
 **4K on both cameras is not guaranteed.** Whether it fits depends on the device's
 hardware budget, and on some models it simply will not. The app negotiates down
-and tells you what it settled on. Asking for 4K and getting 1080p is expected
-behaviour, not a bug.
+and tells you what it settled on — visible any time under **Settings › Capture
+Status**, along with the actual `hardwareCost`. Asking for 4K and getting 1080p is
+expected behaviour, not a bug.
+
+Measured so far:
+
+| Device | Result |
+|---|---|
+| iPhone 16 Pro Max (A18 Pro), iOS 26.5 | 4K @ 30 fps on **both** cameras, granted outright |
+
+Additions to this table are welcome — the number under Settings › Capture Status
+is all that is needed.
 
 **Not every lens can pair with the front camera.** On several iPhones the
 ultra-wide cannot run alongside the front camera even though it works fine with

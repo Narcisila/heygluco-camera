@@ -55,7 +55,7 @@ struct CameraScreen: View {
             model?.applyLatestSettings()
         }
         .sheet(isPresented: $isShowingSettings) {
-            SettingsScreen()
+            SettingsScreen(negotiated: model?.status.negotiated)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cameraScreen")

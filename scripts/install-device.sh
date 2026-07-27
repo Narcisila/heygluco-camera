@@ -62,19 +62,26 @@ fi
 echo "▸ Installing $(basename "$APP")…"
 xcrun devicectl device install app --device "$UDID" "$APP"
 
-echo "▸ Launching…"
-xcrun devicectl device process launch --device "$UDID" --terminate-existing "$BUNDLE_ID"
+cat <<'EOF'
 
-# ------------------------------------------------------------------ logs ----
-
-cat <<EOF
-
-▸ Running. Streaming capture logs — press Ctrl-C to stop.
-
-  A healthy start-up logs a line like:
-    Negotiated 1080p @30 — front 1920x1080, rear 1920x1080, hardwareCost 0.612
+▸ Launching. If this is the first install from a new certificate, iOS will
+  refuse until you trust it:
+    Settings > General > VPN & Device Management > Developer App > Trust
 
 EOF
 
-xcrun devicectl device console --device "$UDID" 2>/dev/null \
-  | grep --line-buffered -E "DualCamStudio|Negotiated|hardwareCost|Recording|capture|Audio session"
+xcrun devicectl device process launch \
+  --device "$UDID" \
+  --terminate-existing \
+  --console \
+  "$BUNDLE_ID"
+
+# `--console` attaches to the process and streams until you press Ctrl-C.
+#
+# The app's own diagnostics go to the unified log rather than stdout, so for the
+# capture trace — negotiated formats, hardware cost, recording lifecycle — use:
+#
+#   log stream --device-name "$(xcrun devicectl list devices | awk '/connected/{print $1, $2}')" \
+#       --predicate 'subsystem == "com.sathyasankar.DualCamStudio"'
+#
+# or open Console.app, select the phone, and filter by that subsystem.

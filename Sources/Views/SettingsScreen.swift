@@ -7,6 +7,14 @@ import SwiftUI
 /// controls bring accessibility, Dynamic Type and keyboard navigation for free.
 struct SettingsScreen: View {
 
+    /// What the capture session actually negotiated with the hardware.
+    ///
+    /// Shown because on a MultiCam session the answer is genuinely
+    /// device-dependent — asking for 4K does not mean getting it — and "what did
+    /// my phone actually give me" is a fair question for the user to be able to
+    /// answer. `nil` before the session has started.
+    var negotiated: NegotiatedConfiguration?
+
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(DeviceConditionMonitor.self) private var conditions
     @Environment(\.dismiss) private var dismiss
@@ -23,6 +31,9 @@ struct SettingsScreen: View {
                 cameraSection(store: $store)
                 recordingSection(store: $store)
                 behaviourSection(store: $store)
+                if let negotiated {
+                    captureStatusSection(negotiated)
+                }
                 aboutSection
             }
             .navigationTitle("Settings")
@@ -148,6 +159,51 @@ struct SettingsScreen: View {
         }
     }
 
+    /// What the hardware granted, as opposed to what was asked for.
+    private func captureStatusSection(_ negotiated: NegotiatedConfiguration) -> some View {
+        Section {
+            LabeledContent("Capturing At") {
+                Text("\(negotiated.quality.displayName) · \(negotiated.frameRate) fps")
+                    .foregroundStyle(negotiated.wasDowngraded ? .orange : .secondary)
+            }
+            .accessibilityIdentifier("diagnostics.capturing")
+
+            LabeledContent("Front Camera", value: Self.dimensions(negotiated.frontDimensions))
+            LabeledContent("Rear Camera", value: Self.dimensions(negotiated.rearDimensions))
+            LabeledContent("Recording Size", value: Self.dimensions(negotiated.mergedDimensions))
+
+            // The number the whole negotiation exists to keep at or below 1.00.
+            LabeledContent("Hardware Cost") {
+                Text(String(format: "%.2f", negotiated.hardwareCost))
+                    .monospacedDigit()
+                    .foregroundStyle(negotiated.hardwareCost > 0.9 ? .orange : .secondary)
+            }
+            .accessibilityIdentifier("diagnostics.hardwareCost")
+
+            LabeledContent("System Pressure") {
+                Text(String(format: "%.2f", negotiated.systemPressureCost))
+                    .monospacedDigit()
+            }
+        } header: {
+            Text("Capture Status")
+        } footer: {
+            if negotiated.wasDowngraded {
+                Text(
+                    "You asked for \(negotiated.requestedQuality.displayName). Running both cameras at that setting exceeded this device’s hardware budget, so DualCam Studio stepped down to \(negotiated.quality.displayName)."
+                )
+            } else {
+                Text(
+                    "Hardware cost is how much of the device's simultaneous-capture budget the current settings use. It must stay at or below 1.00 — DualCam Studio reduces quality automatically to keep it there."
+                )
+            }
+        }
+    }
+
+    private static func dimensions(_ size: CGSize) -> String {
+        guard size.width > 0, size.height > 0 else { return "—" }
+        return "\(Int(size.width)) × \(Int(size.height))"
+    }
+
     private var aboutSection: some View {
         Section {
             LabeledContent("Version", value: Self.versionString)
@@ -184,7 +240,7 @@ struct SettingsScreen: View {
 }
 
 #Preview {
-    SettingsScreen()
+    SettingsScreen(negotiated: .unknown)
         .environment(SettingsStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         .environment(DeviceConditionMonitor())
 }
