@@ -1,4 +1,4 @@
-.PHONY: help generate build build-sim test typecheck strict clean icon install
+.PHONY: help generate build build-sim test typecheck strict clean icon card install
 
 PROJECT      := DualCamStudio.xcodeproj
 SCHEME       := DualCamStudio
@@ -39,6 +39,9 @@ strict: generate ## Build with warnings promoted to errors — the zero-warning 
 
 install: generate ## Build, install and launch on a connected iPhone, then stream logs
 	@bash scripts/install-device.sh
+
+card: ## Re-render the GitHub social preview card
+	@swift scripts/MakeSocialCard.swift docs/images/social-card.png
 
 icon: ## Re-render the app icon from source
 	@swift scripts/MakeIcon.swift \
