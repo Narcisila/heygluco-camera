@@ -1,4 +1,4 @@
-.PHONY: help generate build build-sim test typecheck strict clean icon device-install
+.PHONY: help generate build build-sim test typecheck strict clean icon install
 
 PROJECT      := DualCamStudio.xcodeproj
 SCHEME       := DualCamStudio
@@ -36,6 +36,9 @@ strict: generate ## Build with warnings promoted to errors — the zero-warning 
 		CODE_SIGNING_ALLOWED=NO \
 		SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
 		GCC_TREAT_WARNINGS_AS_ERRORS=YES build
+
+install: generate ## Build, install and launch on a connected iPhone, then stream logs
+	@bash scripts/install-device.sh
 
 icon: ## Re-render the app icon from source
 	@swift scripts/MakeIcon.swift \
