@@ -1,0 +1,326 @@
+import AVFoundation
+import SwiftUI
+
+/// The capture screen: two live previews, the recording HUD, and the controls.
+///
+/// The preview is letterboxed to the *recording* aspect ratio rather than
+/// filling the phone's taller screen. That is a deliberate trade — a little
+/// black at the edges in exchange for the guarantee that the file is framed
+/// exactly like the preview, and for a file shaped 16:9 rather than 19.5:9.
+/// The band it frees up is where the controls live, which is also how the system
+/// camera lays out video mode.
+struct CameraScreen: View {
+
+    @Environment(AppEnvironment.self) private var appEnvironment
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(DeviceConditionMonitor.self) private var conditions
+    @Environment(StorageMonitor.self) private var storage
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var orientation = InterfaceOrientationTracker()
+    @State private var model: CameraViewModel?
+    @State private var isShowingSettings = false
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            if let model {
+                content(for: model)
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .task {
+            if model == nil {
+                model = CameraViewModel(appEnvironment: appEnvironment, orientation: orientation)
+            }
+            model?.startIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: model?.handleForegrounding()
+            case .background, .inactive: model?.handleBackgrounding()
+            @unknown default: break
+            }
+        }
+        .onChange(of: orientation.videoRotationAngle) { _, _ in
+            model?.handleOrientationChange()
+        }
+        .onChange(of: settingsStore.settings) { _, _ in
+            model?.applyLatestSettings()
+        }
+        .sheet(isPresented: $isShowingSettings) {
+            SettingsScreen()
+        }
+        .accessibilityIdentifier("cameraScreen")
+    }
+
+    // MARK: - Layout
+
+    @ViewBuilder
+    private func content(for model: CameraViewModel) -> some View {
+        switch model.status.phase {
+        case .unsupported:
+            UnsupportedDeviceView()
+        case .failed(let error):
+            CaptureFailureView(error: error) { model.startIfNeeded() }
+        case .idle, .configuring, .running, .interrupted:
+            captureLayout(for: model)
+        }
+    }
+
+    @ViewBuilder
+    private func captureLayout(for model: CameraViewModel) -> some View {
+        if orientation.isLandscape {
+            HStack(spacing: 0) {
+                previewStage(for: model)
+                controlColumn(for: model)
+            }
+            .overlay(alignment: .top) { toastLayer(for: model) }
+        } else {
+            VStack(spacing: 0) {
+                previewStage(for: model)
+                controlBar(for: model)
+            }
+            .overlay(alignment: .top) { toastLayer(for: model) }
+        }
+    }
+
+    /// The letterboxed preview area, locked to the recording aspect ratio.
+    private func previewStage(for model: CameraViewModel) -> some View {
+        GeometryReader { proxy in
+            let stage = stageSize(in: proxy.size, aspect: model.previewAspect)
+
+            ZStack {
+                Color.black
+                composedPreview(for: model, in: stage)
+                    .frame(width: stage.width, height: stage.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(alignment: .topLeading) {
+                hudOverlay(for: model, stage: stage, container: proxy.size)
+            }
+            .overlay(alignment: .leading) {
+                exposureOverlay(for: model, stage: stage, container: proxy.size)
+            }
+        }
+    }
+
+    /// The two camera views, positioned by ``LayoutSolver``.
+    ///
+    /// This is the single place where a layout becomes pixels on screen, and the
+    /// compositor consumes the very same solution for the recorded frame.
+    private func composedPreview(for model: CameraViewModel, in stage: CGSize) -> some View {
+        let aspect = stage.height > 0 ? stage.width / stage.height : 1
+        let solution = LayoutSolver.solve(model.layout, containerAspect: aspect)
+
+        return ZStack {
+            ForEach(solution.placements.sorted(by: { $0.zIndex < $1.zIndex }), id: \.source) { placement in
+                if placement.isPictureInPicture {
+                    PiPWindow(
+                        placement: placement,
+                        containerSize: stage,
+                        isRecording: model.isRecording,
+                        onMove: { model.movePiP(to: $0) },
+                        onCycleSize: { model.cyclePiPSize() }
+                    ) {
+                        cameraView(for: placement.source, model: model)
+                    }
+                } else {
+                    cameraView(for: placement.source, model: model)
+                        .frame(width: placement.rect(in: stage).width,
+                               height: placement.rect(in: stage).height)
+                        .clipped()
+                        .position(x: placement.rect(in: stage).midX,
+                                  y: placement.rect(in: stage).midY)
+                        .animation(Theme.transition, value: placement.frame)
+                }
+            }
+        }
+        .frame(width: stage.width, height: stage.height)
+        .contentShape(Rectangle())
+    }
+
+    /// One camera's video, with tap-to-focus.
+    private func cameraView(for source: CameraSource, model: CameraViewModel) -> some View {
+        GeometryReader { proxy in
+            ZStack {
+                if model.status.phase.canShowPreview, !LaunchArgument.isUITesting {
+                    CameraPreviewLayerView(previewLayer: model.previewLayers.layer(for: source))
+                } else {
+                    PlaceholderPreviewView(source: source)
+                }
+
+                if let indicator = model.focusIndicator, indicator.source == source {
+                    FocusReticle()
+                        .position(indicator.point)
+                        .id(indicator.id)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { location in
+                model.focus(atViewPoint: location, in: proxy.size, on: source)
+            }
+        }
+    }
+
+    // MARK: - Overlays
+
+    private func hudOverlay(for model: CameraViewModel, stage: CGSize, container: CGSize) -> some View {
+        RecordingHUD(
+            isRecording: model.isRecording,
+            duration: model.formattedDuration,
+            storageSummary: model.storageSummary,
+            thermalState: conditions.thermalState,
+            droppedFrames: model.status.droppedFrames,
+            negotiated: model.status.negotiated
+        )
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .frame(width: stage.width)
+        .offset(
+            x: (container.width - stage.width) / 2,
+            y: (container.height - stage.height) / 2
+        )
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func exposureOverlay(for model: CameraViewModel, stage: CGSize, container: CGSize) -> some View {
+        if model.isExposureControlVisible {
+            ExposureSlider(
+                value: model.status.exposureBias,
+                range: model.status.exposureBiasRange,
+                onChange: { model.setExposureBias($0) }
+            )
+            .padding(.leading, 16)
+            .offset(x: (container.width - stage.width) / 2)
+            .transition(.move(edge: .leading).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private func toastLayer(for model: CameraViewModel) -> some View {
+        if let toast = model.toast {
+            ToastBanner(message: toast) { model.dismissToast() }
+                .padding(.horizontal, Theme.screenMargin)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .animation(Theme.transition, value: toast.id)
+        }
+    }
+
+    // MARK: - Controls
+
+    private func controlBar(for model: CameraViewModel) -> some View {
+        VStack(spacing: 16) {
+            HStack(spacing: Theme.controlSpacing) {
+                utilityButtons(for: model)
+            }
+
+            if model.showsLensPicker {
+                LensPicker(
+                    options: model.availableLenses,
+                    selection: model.status.activeLens
+                ) { model.select(lens: $0) }
+            }
+
+            HStack {
+                LayoutPicker(selection: model.layout.layout) { model.select(layout: $0) }
+                Spacer(minLength: 12)
+                RecordButton(isRecording: model.isRecording, isEnabled: model.canToggleRecording) {
+                    model.toggleRecording()
+                }
+                Spacer(minLength: 12)
+                swapButton(for: model)
+            }
+        }
+        .padding(.horizontal, Theme.screenMargin)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity)
+        .background(Color.black)
+    }
+
+    private func controlColumn(for model: CameraViewModel) -> some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) { utilityButtons(for: model) }
+
+            if model.showsLensPicker {
+                LensPicker(
+                    options: model.availableLenses,
+                    selection: model.status.activeLens
+                ) { model.select(lens: $0) }
+            }
+
+            RecordButton(isRecording: model.isRecording, isEnabled: model.canToggleRecording) {
+                model.toggleRecording()
+            }
+
+            LayoutPicker(selection: model.layout.layout) { model.select(layout: $0) }
+            swapButton(for: model)
+        }
+        .padding(.horizontal, 14)
+        .frame(width: 132)
+        .frame(maxHeight: .infinity)
+        .background(Color.black)
+    }
+
+    @ViewBuilder
+    private func utilityButtons(for model: CameraViewModel) -> some View {
+        Button { isShowingSettings = true } label: {
+            Image(systemName: "gearshape")
+        }
+        .buttonStyle(CameraControlButtonStyle(size: 42))
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("settingsButton")
+
+        Button { model.toggleTorch() } label: {
+            Image(systemName: model.status.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+        }
+        .buttonStyle(CameraControlButtonStyle(size: 42, isActive: model.status.isTorchOn))
+        .disabled(!model.status.isTorchAvailable)
+        .opacity(model.status.isTorchAvailable ? 1 : 0.35)
+        .accessibilityLabel("Torch")
+        .accessibilityIdentifier("torchButton")
+
+        Button { model.toggleMirror() } label: {
+            Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+        }
+        .buttonStyle(
+            CameraControlButtonStyle(size: 42, isActive: settingsStore.settings.mirrorFrontCamera)
+        )
+        .accessibilityLabel("Mirror front camera")
+        .accessibilityIdentifier("mirrorButton")
+
+        Button {
+            withAnimation(Theme.transition) { model.isExposureControlVisible.toggle() }
+        } label: {
+            Image(systemName: "sun.max")
+        }
+        .buttonStyle(CameraControlButtonStyle(size: 42, isActive: model.isExposureControlVisible))
+        .accessibilityLabel("Exposure")
+        .accessibilityIdentifier("exposureButton")
+    }
+
+    private func swapButton(for model: CameraViewModel) -> some View {
+        Button { model.swapCameras() } label: {
+            Image(systemName: "arrow.triangle.2.circlepath.camera")
+        }
+        .buttonStyle(CameraControlButtonStyle(size: 48))
+        .accessibilityLabel("Swap cameras")
+        .accessibilityIdentifier("swapButton")
+    }
+
+    /// The largest rectangle of the given aspect ratio that fits the container.
+    private func stageSize(in container: CGSize, aspect: CGFloat) -> CGSize {
+        guard container.width > 0, container.height > 0, aspect > 0 else { return .zero }
+
+        let heightForFullWidth = container.width / aspect
+        if heightForFullWidth <= container.height {
+            return CGSize(width: container.width, height: heightForFullWidth)
+        }
+        return CGSize(width: container.height * aspect, height: container.height)
+    }
+}

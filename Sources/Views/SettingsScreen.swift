@@ -1,0 +1,187 @@
+import SwiftUI
+
+/// Everything the user can configure.
+///
+/// Uses a plain grouped `List` rather than a bespoke design: settings are the
+/// one place in a camera app where familiarity beats personality, and the system
+/// controls bring accessibility, Dynamic Type and keyboard navigation for free.
+struct SettingsScreen: View {
+
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(DeviceConditionMonitor.self) private var conditions
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var isConfirmingReset = false
+
+    var body: some View {
+        @Bindable var store = settingsStore
+
+        NavigationStack {
+            List {
+                videoSection(store: $store)
+                layoutSection(store: $store)
+                cameraSection(store: $store)
+                recordingSection(store: $store)
+                behaviourSection(store: $store)
+                aboutSection
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("settings.done")
+                }
+            }
+            .confirmationDialog(
+                "Reset all settings?",
+                isPresented: $isConfirmingReset,
+                titleVisibility: .visible
+            ) {
+                Button("Reset", role: .destructive) { settingsStore.resetToDefaults() }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        .accessibilityIdentifier("settingsScreen")
+    }
+
+    // MARK: - Sections
+
+    private func videoSection(store: Bindable<SettingsStore>) -> some View {
+        Section {
+            Picker("Resolution", selection: store.settings.quality) {
+                ForEach(VideoQuality.allCases) { quality in
+                    Text(quality.displayName).tag(quality)
+                }
+            }
+            .accessibilityIdentifier("settings.quality")
+
+            Picker("Frame Rate", selection: store.settings.frameRate) {
+                ForEach(CaptureFrameRate.allCases) { rate in
+                    Text(rate.displayName).tag(rate)
+                }
+            }
+            .accessibilityIdentifier("settings.frameRate")
+
+            Picker("Codec", selection: store.settings.codec) {
+                ForEach(VideoCodecPreference.allCases) { codec in
+                    Text(codec.displayName).tag(codec)
+                }
+            }
+            .accessibilityIdentifier("settings.codec")
+        } header: {
+            Text("Video")
+        } footer: {
+            Text(
+                "Running two cameras at once has a hardware budget. If the settings above don’t fit, DualCam Studio quietly steps down — the smaller window first, then the frame rate — and tells you what it settled on."
+            )
+        }
+    }
+
+    private func layoutSection(store: Bindable<SettingsStore>) -> some View {
+        Section {
+            Picker("Default Layout", selection: store.settings.defaultLayout) {
+                ForEach(VideoLayout.allCases) { layout in
+                    Label(layout.displayName, systemImage: layout.symbolName).tag(layout)
+                }
+            }
+            .accessibilityIdentifier("settings.defaultLayout")
+
+            Picker("Default Camera", selection: store.settings.defaultDominantCamera) {
+                ForEach(CameraSource.allCases) { source in
+                    Text(source.displayName).tag(source)
+                }
+            }
+            .accessibilityIdentifier("settings.defaultCamera")
+        } header: {
+            Text("Layout")
+        } footer: {
+            Text("The camera shown largest when the app opens, and the one focus and exposure controls apply to.")
+        }
+    }
+
+    private func cameraSection(store: Bindable<SettingsStore>) -> some View {
+        Section {
+            Picker("Preferred Rear Lens", selection: store.settings.preferredRearLens) {
+                ForEach(CameraLens.allCases) { lens in
+                    Text(lens.displayName).tag(lens)
+                }
+            }
+            .accessibilityIdentifier("settings.rearLens")
+
+            Toggle("Mirror Front Camera", isOn: store.settings.mirrorFrontCamera)
+                .accessibilityIdentifier("settings.mirror")
+        } header: {
+            Text("Camera")
+        } footer: {
+            Text(
+                "Mirroring applies to the preview and the recording together, so what you record always matches what you saw. Not every lens can be paired with the front camera — unavailable ones are hidden."
+            )
+        }
+    }
+
+    private func recordingSection(store: Bindable<SettingsStore>) -> some View {
+        Section {
+            Toggle("Save Original Streams", isOn: store.settings.saveIndividualStreams)
+                .accessibilityIdentifier("settings.saveStreams")
+        } header: {
+            Text("Recording")
+        } footer: {
+            Text(
+                "Also saves each camera’s untouched video alongside the combined one — three files per take instead of one, and roughly three times the storage."
+            )
+        }
+    }
+
+    private func behaviourSection(store: Bindable<SettingsStore>) -> some View {
+        Section {
+            Toggle("Keep Screen Awake While Recording", isOn: store.settings.keepScreenAwakeWhileRecording)
+                .accessibilityIdentifier("settings.keepAwake")
+
+            Toggle("Haptic Feedback", isOn: store.settings.hapticsEnabled)
+                .accessibilityIdentifier("settings.haptics")
+        } header: {
+            Text("Behaviour")
+        }
+    }
+
+    private var aboutSection: some View {
+        Section {
+            LabeledContent("Version", value: Self.versionString)
+
+            LabeledContent("Thermal State", value: thermalDescription)
+                .accessibilityIdentifier("settings.thermal")
+
+            Button("Reset All Settings", role: .destructive) {
+                isConfirmingReset = true
+            }
+            .accessibilityIdentifier("settings.reset")
+        } header: {
+            Text("About")
+        } footer: {
+            Text("DualCam Studio records both cameras locally. Nothing is uploaded anywhere.")
+        }
+    }
+
+    private var thermalDescription: String {
+        switch conditions.thermalState {
+        case .nominal: String(localized: "Normal", comment: "Thermal state")
+        case .fair: String(localized: "Warm", comment: "Thermal state")
+        case .serious: String(localized: "Hot", comment: "Thermal state")
+        case .critical: String(localized: "Critical", comment: "Thermal state")
+        }
+    }
+
+    private static var versionString: String {
+        let bundle = Bundle.main
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+}
+
+#Preview {
+    SettingsScreen()
+        .environment(SettingsStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
+        .environment(DeviceConditionMonitor())
+}

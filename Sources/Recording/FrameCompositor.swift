@@ -1,0 +1,151 @@
+import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import CoreVideo
+import Foundation
+import Metal
+
+/// Draws the two camera streams into a single output frame.
+///
+/// Runs on the video data output queue, once per output frame, so everything
+/// here is on the hot path. Three decisions follow from that:
+///
+/// - A **Metal-backed `CIContext`** created once and reused. Building one per
+///   frame would recompile shaders continuously.
+/// - **Colour management disabled** (`workingColorSpace: NSNull()`). Both inputs
+///   and the output are the same 8-bit bi-planar YCbCr flavour, so there is
+///   genuinely nothing to convert, and leaving it on costs a full-frame pass.
+/// - The rounded-corner **mask is cached**. It only changes when the picture-in-
+///   picture window is resized or moved, which is orders of magnitude rarer than
+///   the frame rate.
+///
+/// Geometry comes from ``LayoutSolver`` — the same solution the preview lays
+/// itself out with — so the recording frames exactly what the user saw.
+final class FrameCompositor {
+
+    /// Pixel dimensions of the composed output. Fixed for a whole recording.
+    let outputSize: CGSize
+
+    private let context: CIContext
+    private let backgroundColor: CIImage
+
+    /// Cache for the picture-in-picture corner mask, keyed by the rectangle and
+    /// radius it was built for.
+    private var cachedMask: (rect: CGRect, radius: CGFloat, image: CIImage)?
+
+    init?(outputSize: CGSize) {
+        guard outputSize.width >= 2, outputSize.height >= 2 else { return nil }
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            Log.recording.error("No Metal device — cannot composite frames")
+            return nil
+        }
+
+        self.outputSize = outputSize
+        self.context = CIContext(
+            mtlDevice: device,
+            options: [
+                .workingColorSpace: NSNull(),
+                .outputColorSpace: NSNull(),
+                // Intermediates are never reused across frames here, so caching
+                // them only grows memory.
+                .cacheIntermediates: false,
+                .name: "DualCamCompositor",
+            ]
+        )
+        self.backgroundColor = CIImage(color: .black).cropped(
+            to: CGRect(origin: .zero, size: outputSize)
+        )
+    }
+
+    /// Composes one output frame.
+    ///
+    /// - Parameters:
+    ///   - buffers: the most recent pixel buffer for each camera. A camera may be
+    ///     missing for the first frame or two after start-up, in which case its
+    ///     region is left black rather than the frame being dropped.
+    ///   - solution: geometry from ``LayoutSolver``, in normalized top-left-origin
+    ///     coordinates.
+    ///   - destination: a buffer from the writer's pool to render into.
+    func compose(
+        buffers: [CameraSource: CVPixelBuffer],
+        solution: LayoutSolution,
+        into destination: CVPixelBuffer
+    ) {
+        var image = backgroundColor
+
+        // Back-to-front, so the picture-in-picture window lands on top.
+        for placement in solution.placements.sorted(by: { $0.zIndex < $1.zIndex }) {
+            guard let buffer = buffers[placement.source] else { continue }
+            image = draw(buffer, placement: placement, over: image)
+        }
+
+        context.render(
+            image,
+            to: destination,
+            bounds: CGRect(origin: .zero, size: outputSize),
+            colorSpace: nil
+        )
+    }
+
+    // MARK: - Drawing
+
+    private func draw(
+        _ buffer: CVPixelBuffer,
+        placement: VideoPlacement,
+        over background: CIImage
+    ) -> CIImage {
+        let source = CIImage(cvPixelBuffer: buffer)
+        let sourceSize = source.extent.size
+        guard sourceSize.width > 0, sourceSize.height > 0 else { return background }
+
+        // `LayoutSolver` works top-left-origin like the UI; Core Image is
+        // bottom-left-origin. Flip once, here, rather than teaching the solver
+        // about two conventions.
+        let destination = AspectFill.flippedVertically(
+            placement.rect(in: outputSize),
+            containerHeight: outputSize.height
+        )
+
+        // Scale to cover, centre, then crop — matching `.resizeAspectFill` on
+        // the preview layer exactly. Scale and translate are concatenated into a
+        // single transform so Core Image sees one node, not two.
+        let fitted = AspectFill.fittedRect(sourceSize: sourceSize, in: destination)
+        let scale = AspectFill.scale(sourceSize: sourceSize, destinationSize: destination.size)
+        let transform = CGAffineTransform(translationX: fitted.origin.x, y: fitted.origin.y)
+            .scaledBy(x: scale, y: scale)
+
+        var placed = source
+            .transformed(by: transform)
+            .cropped(to: destination)
+
+        let radius = placement.cornerRadius(in: outputSize)
+        if radius > 0, let mask = mask(for: destination, radius: radius) {
+            placed = placed.applyingFilter(
+                "CIBlendWithMask",
+                parameters: [
+                    kCIInputBackgroundImageKey: background,
+                    kCIInputMaskImageKey: mask,
+                ]
+            )
+            return placed.cropped(to: background.extent)
+        }
+
+        return placed.composited(over: background)
+    }
+
+    /// A white rounded rectangle used as an alpha mask, cached between frames.
+    private func mask(for rect: CGRect, radius: CGFloat) -> CIImage? {
+        if let cached = cachedMask, cached.rect == rect, cached.radius == radius {
+            return cached.image
+        }
+
+        let generator = CIFilter.roundedRectangleGenerator()
+        generator.extent = rect
+        generator.radius = Float(min(radius, min(rect.width, rect.height) / 2))
+        generator.color = CIColor.white
+
+        guard let image = generator.outputImage?.cropped(to: rect) else { return nil }
+        cachedMask = (rect, radius, image)
+        return image
+    }
+}
