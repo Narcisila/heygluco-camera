@@ -13,14 +13,14 @@ concurrency:
 jobs:
   build-and-test:
     name: Build and test
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
 
       - name: Show toolchain
         run: |
@@ -69,7 +69,7 @@ jobs:
         run: |
           xcodebuild -project DualCamStudio.xcodeproj \
                      -scheme DualCamStudio \
-                     -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+                     -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
                      -resultBundlePath TestResults.xcresult \
                      test
 
