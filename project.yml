@@ -1,7 +1,7 @@
 name: DualCamStudio
 
 options:
-  bundleIdPrefix: com.sathyasankar
+  bundleIdPrefix: ro.heygluco
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
@@ -12,7 +12,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    DEVELOPMENT_TEAM: 53HV9PWYKP
+    DEVELOPMENT_TEAM: 4P45472CX4
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -50,7 +50,7 @@ targets:
           - "**/.DS_Store"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.sathyasankar.DualCamStudio
+        PRODUCT_BUNDLE_IDENTIFIER: ro.heygluco.camera
         # The bundle and executable are named without a space so that TEST_HOST
         # and the launch/install tooling resolve cleanly. The name the user sees
         # on the Home Screen comes from CFBundleDisplayName in Info.plist.
@@ -80,7 +80,7 @@ targets:
       - target: DualCamStudio
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.sathyasankar.DualCamStudio.tests
+        PRODUCT_BUNDLE_IDENTIFIER: ro.heygluco.camera.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_STRICT_CONCURRENCY: complete
 
@@ -93,7 +93,7 @@ targets:
       - target: DualCamStudio
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.sathyasankar.DualCamStudio.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: ro.heygluco.camera.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: DualCamStudio
         SWIFT_STRICT_CONCURRENCY: complete
