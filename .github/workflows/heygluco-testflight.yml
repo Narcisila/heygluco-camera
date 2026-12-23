@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    enviroment: TestFlight
+    environment: TestFlight
     runs-on: macos-26
     timeout-minutes: 45
 
