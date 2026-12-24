@@ -13,6 +13,9 @@
 		1092E65EB9955BEBA56422E1 /* CaptureEngineProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97825A57C7143476821C2E25 /* CaptureEngineProtocol.swift */; };
 		10E7D21BB7679E408E10DBB0 /* MultiCamDeviceSetResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC06B8667F63EEB003218F0 /* MultiCamDeviceSetResolver.swift */; };
 		11CB2188ED764CDA3C61068C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A378ED96FC2728633BE12C43 /* Assets.xcassets */; };
+		AABBCD000000000000000000 /* Gluco.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000000 /* Gluco.png */; };
+		AABBCD000000000000000001 /* HeyMark.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000001 /* HeyMark.png */; };
+		AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000002 /* ThirdPartyNotices.txt */; };
 		131CE918BE405B1E4F5FBF17 /* CapturePlanLadder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AC548172EEA5C51082B6FA /* CapturePlanLadder.swift */; };
 		13E0E00F04992545F0BC6754 /* RecordingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */; };
 		1A1C4295987E4002E0B53F46 /* FormatDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6347AE4026793EDD3247DB66 /* FormatDescriptor.swift */; };
@@ -123,6 +126,9 @@
 		97825A57C7143476821C2E25 /* CaptureEngineProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureEngineProtocol.swift; sourceTree = "<group>"; };
 		A2405EB6653D964DB46D84D8 /* AspectFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AspectFill.swift; sourceTree = "<group>"; };
 		A378ED96FC2728633BE12C43 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		EABBCD000000000000000000 /* Gluco.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Gluco.png; sourceTree = "<group>"; };
+		EABBCD000000000000000001 /* HeyMark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HeyMark.png; sourceTree = "<group>"; };
+		EABBCD000000000000000002 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		A4F4D2332F532B23F3802180 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		A9AC548172EEA5C51082B6FA /* CapturePlanLadder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePlanLadder.swift; sourceTree = "<group>"; };
 		ACE7EAE05EA4027846F3DD73 /* CameraPreviewLayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewLayerView.swift; sourceTree = "<group>"; };
@@ -234,6 +240,9 @@
 			isa = PBXGroup;
 			children = (
 				A378ED96FC2728633BE12C43 /* Assets.xcassets */,
+				EABBCD000000000000000000 /* Gluco.png */,
+				EABBCD000000000000000001 /* HeyMark.png */,
+				EABBCD000000000000000002 /* ThirdPartyNotices.txt */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -413,16 +422,16 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					53F53F162AA8A260592BEF06 = {
-						DevelopmentTeam = 53HV9PWYKP;
+						DevelopmentTeam = 4P45472CX4;
 						ProvisioningStyle = Automatic;
 						TestTargetID = F9DB3E159711402C659AD28B;
 					};
 					828D1746F02D9B2EAA2C5702 = {
-						DevelopmentTeam = 53HV9PWYKP;
+						DevelopmentTeam = 4P45472CX4;
 						ProvisioningStyle = Automatic;
 					};
 					F9DB3E159711402C659AD28B = {
-						DevelopmentTeam = 53HV9PWYKP;
+						DevelopmentTeam = 4P45472CX4;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -454,6 +463,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				11CB2188ED764CDA3C61068C /* Assets.xcassets in Resources */,
+				AABBCD000000000000000000 /* Gluco.png in Resources */,
+				AABBCD000000000000000001 /* HeyMark.png in Resources */,
+				AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -564,7 +576,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.sathyasankar.DualCamStudio.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera.tests;
 				SDKROOT = iphoneos;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -610,7 +622,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 53HV9PWYKP;
+				DEVELOPMENT_TEAM = 4P45472CX4;
 				ENABLE_MODULE_VERIFIER = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -655,9 +667,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_LDFLAGS = "$(inherited)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.sathyasankar.DualCamStudio;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;
 				PRODUCT_NAME = DualCamStudio;
 				SDKROOT = iphoneos;
@@ -676,7 +688,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.sathyasankar.DualCamStudio.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera.uitests;
 				SDKROOT = iphoneos;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -694,7 +706,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.sathyasankar.DualCamStudio.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera.uitests;
 				SDKROOT = iphoneos;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -712,7 +724,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.sathyasankar.DualCamStudio.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera.tests;
 				SDKROOT = iphoneos;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -758,7 +770,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 53HV9PWYKP;
+				DEVELOPMENT_TEAM = 4P45472CX4;
 				ENABLE_MODULE_VERIFIER = NO;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -798,9 +810,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_LDFLAGS = "$(inherited)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.sathyasankar.DualCamStudio;
+				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;
 				PRODUCT_NAME = DualCamStudio;
 				SDKROOT = iphoneos;

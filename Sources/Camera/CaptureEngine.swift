@@ -39,11 +39,11 @@ final class CaptureEngine: NSObject, CaptureEngineProtocol, @unchecked Sendable 
     // MARK: - Queues
 
     private let sessionQueue = DispatchQueue(
-        label: "com.sathyasankar.DualCamStudio.session",
+        label: "ro.heygluco.camera.session",
         qos: .userInitiated
     )
     private let dataQueue = DispatchQueue(
-        label: "com.sathyasankar.DualCamStudio.data",
+        label: "ro.heygluco.camera.data",
         qos: .userInitiated,
         autoreleaseFrequency: .workItem
     )

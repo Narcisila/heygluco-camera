@@ -6,6 +6,8 @@ import Foundation
 /// These are consumed by both the SwiftUI preview and the offscreen video
 /// compositor so that the recorded file matches what the user saw.
 enum LayoutMetrics {
+    static let glucoWidth: CGFloat = 0.15
+    static let glucoInset: CGFloat = 0.045
     /// Inset of the picture-in-picture window from the container edge, as a
     /// fraction of the container's **short** edge (so the gap looks equal on
     /// every side regardless of orientation).
@@ -57,14 +59,14 @@ struct VideoPlacement: Equatable, Sendable {
 
 /// The full arrangement of both streams for one frame.
 struct LayoutSolution: Equatable, Sendable {
-    /// Both placements, ordered back-to-front. Always exactly two entries.
+    /// One layer in Solo, two in PiP and split modes.
     var placements: [VideoPlacement]
 
     /// The stream drawn first, underneath everything else.
     var base: VideoPlacement { placements[0] }
 
     /// The stream drawn on top.
-    var overlay: VideoPlacement { placements[1] }
+    var overlay: VideoPlacement? { placements.dropFirst().first }
 
     /// The floating window, if this layout has one.
     var pictureInPicture: VideoPlacement? {
@@ -72,9 +74,8 @@ struct LayoutSolution: Equatable, Sendable {
     }
 
     /// Looks up the placement for a given camera.
-    func placement(for source: CameraSource) -> VideoPlacement {
-        // Safe: a solution always contains exactly one placement per camera.
-        placements.first { $0.source == source } ?? placements[0]
+    func placement(for source: CameraSource) -> VideoPlacement? {
+        placements.first { $0.source == source }
     }
 }
 
@@ -84,11 +85,12 @@ struct LayoutConfiguration: Equatable, Codable, Sendable {
     /// Which camera takes the first half in split layouts. Ignored by
     /// picture-in-picture layouts, which encode this in the layout case itself.
     var splitPrimary: CameraSource
+    var showsGluco = false
     var pip: PiPPlacement
 
     init(
-        layout: VideoLayout = .rearFullscreen,
-        splitPrimary: CameraSource = .rear,
+        layout: VideoLayout = .solo,
+        splitPrimary: CameraSource = .front,
         pip: PiPPlacement = .default
     ) {
         self.layout = layout
@@ -129,7 +131,7 @@ enum LayoutSolver {
     ///   - configuration: layout, split ordering and picture-in-picture state.
     ///   - containerAspect: container `width / height`. Must be finite and
     ///     positive; non-conforming values fall back to `1`.
-    /// - Returns: two placements ordered back-to-front.
+    /// - Returns: visible placements ordered back-to-front.
     static func solve(
         _ configuration: LayoutConfiguration,
         containerAspect: CGFloat
@@ -137,6 +139,13 @@ enum LayoutSolver {
         let aspect = normalizedAspect(containerAspect)
 
         switch configuration.layout {
+        case .solo:
+            return LayoutSolution(placements: [
+                VideoPlacement(source: configuration.dominantSource,
+                               frame: CGRect(x: 0, y: 0, width: 1, height: 1),
+                               isPictureInPicture: false, cornerRadiusFraction: 0, zIndex: 0)
+            ])
+
         case .frontFullscreen, .rearFullscreen:
             // `fullscreenSource` is non-nil for both of these cases.
             let fullscreen = configuration.layout.fullscreenSource ?? .rear

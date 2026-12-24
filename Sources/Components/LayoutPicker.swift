@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Switches between the four arrangements.
+/// Switches between the five arrangements.
 ///
 /// Every layout is one tap away rather than being cycled through, because
 /// switching is instantaneous and users pick a layout for a shot, not by
@@ -31,14 +31,20 @@ struct LayoutPicker: View {
         return Button {
             onSelect(layout)
         } label: {
-            Image(systemName: layout.symbolName)
+            Group {
+                if layout == .solo {
+                    Text("Solo").font(.system(size: 12, weight: .bold))
+                } else {
+                    Image(systemName: layout.symbolName)
+                }
+            }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(isSelected ? Color.black : Theme.onVideoSecondary)
-                .frame(width: 44, height: 36)
+                .frame(width: 36, height: 42)
                 .background {
                     if isSelected {
                         Capsule()
-                            .fill(Color.white)
+                            .fill(Color.accentColor)
                             .matchedGeometryEffect(id: "layoutHighlight", in: highlight)
                     }
                 }

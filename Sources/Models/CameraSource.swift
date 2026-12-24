@@ -2,7 +2,7 @@ import Foundation
 
 /// Which of the two simultaneously-running cameras a stream belongs to.
 ///
-/// `DualCam Studio` only ever runs exactly two cameras at once, so this is a
+/// `HeyGluco Camera` only ever runs exactly two cameras at once, so this is a
 /// closed two-case enum rather than an identifier — it doubles as the key for
 /// per-camera settings, placements and recording channels.
 enum CameraSource: String, CaseIterable, Codable, Sendable, Identifiable {

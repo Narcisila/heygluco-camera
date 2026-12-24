@@ -29,6 +29,20 @@ struct SettingsScreen: View {
                 videoSection(store: $store)
                 layoutSection(store: $store)
                 cameraSection(store: $store)
+                Section {
+                    HStack(spacing: 12) {
+                        Image("HeyMark").resizable().scaledToFit().frame(width: 38, height: 38)
+                            .accessibilityHidden(true)
+                        Text("HeyGluco Camera").font(.headline)
+                        Spacer()
+                        Image("Gluco").resizable().scaledToFit().frame(height: 58)
+                            .accessibilityHidden(true)
+                    }
+                    Toggle("Gluco on video", isOn: $store.settings.showsGluco)
+                        .accessibilityIdentifier("settings.gluco")
+                } footer: {
+                    Text("Adds Gluco to the bottom right of the preview and the saved video. Original camera streams stay clean.")
+                }
                 recordingSection(store: $store)
                 behaviourSection(store: $store)
                 if let negotiated {
@@ -87,7 +101,7 @@ struct SettingsScreen: View {
             Text("Video")
         } footer: {
             Text(
-                "Running two cameras at once has a hardware budget. If the settings above don’t fit, DualCam Studio quietly steps down — the smaller window first, then the frame rate — and tells you what it settled on."
+                "Running two cameras at once has a hardware budget. If the settings above don’t fit, HeyGluco Camera quietly steps down — the smaller window first, then the frame rate — and tells you what it settled on."
             )
         }
     }
@@ -110,7 +124,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Layout")
         } footer: {
-            Text("The camera shown largest when the app opens, and the one focus and exposure controls apply to.")
+            Text("Solo shows one camera. Tap the camera swap button to switch while recording. Default Camera applies to Solo and split layouts at launch.")
         }
     }
 
@@ -189,11 +203,11 @@ struct SettingsScreen: View {
         } footer: {
             if negotiated.wasDowngraded {
                 Text(
-                    "You asked for \(negotiated.requestedQuality.displayName). Running both cameras at that setting exceeded this device’s hardware budget, so DualCam Studio stepped down to \(negotiated.quality.displayName)."
+                    "You asked for \(negotiated.requestedQuality.displayName). Running both cameras at that setting exceeded this device’s hardware budget, so HeyGluco Camera stepped down to \(negotiated.quality.displayName)."
                 )
             } else {
                 Text(
-                    "Hardware cost is how much of the device's simultaneous-capture budget the current settings use. It must stay at or below 1.00 — DualCam Studio reduces quality automatically to keep it there."
+                    "Hardware cost is how much of the device's simultaneous-capture budget the current settings use. It must stay at or below 1.00 — HeyGluco Camera reduces quality automatically to keep it there."
                 )
             }
         }
@@ -218,7 +232,7 @@ struct SettingsScreen: View {
         } header: {
             Text("About")
         } footer: {
-            Text("DualCam Studio records both cameras locally. Nothing is uploaded anywhere.")
+            Text("HeyGluco Camera processes video on your device.")
         }
     }
 

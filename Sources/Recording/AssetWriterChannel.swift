@@ -133,7 +133,9 @@ final class AssetWriterChannel: @unchecked Sendable {
 
     /// Appends a composed frame. Only valid on a channel built with an adaptor.
     func append(pixelBuffer: CVPixelBuffer, at time: CMTime) {
-        guard !hasFailed, let adaptor else { return }
+        guard !hasFailed, let adaptor, time.isNumeric else { return }
+        // Independent camera callbacks can arrive out of timestamp order at a cut.
+        if let lastVideoTime, CMTimeCompare(time, lastVideoTime) <= 0 { return }
         beginSessionIfNeeded(at: time)
 
         guard videoInput.isReadyForMoreMediaData else {

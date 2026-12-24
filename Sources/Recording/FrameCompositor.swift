@@ -26,6 +26,7 @@ final class FrameCompositor {
     /// Pixel dimensions of the composed output. Fixed for a whole recording.
     let outputSize: CGSize
 
+    private let gluco: CIImage?
     private let context: CIContext
     private let backgroundColor: CIImage
 
@@ -41,6 +42,17 @@ final class FrameCompositor {
         }
 
         self.outputSize = outputSize
+        if let url = Bundle.main.url(forResource: "Gluco", withExtension: "png"),
+           let original = CIImage(contentsOf: url), original.extent.width > 0 {
+            let edge = min(outputSize.width, outputSize.height)
+            let width = edge * LayoutMetrics.glucoWidth
+            let scale = width / original.extent.width
+            let pad = edge * LayoutMetrics.glucoInset
+            self.gluco = original.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                .transformed(by: CGAffineTransform(translationX: outputSize.width - width - pad, y: pad))
+        } else {
+            self.gluco = nil
+        }
         self.context = CIContext(
             mtlDevice: device,
             options: [
@@ -49,7 +61,7 @@ final class FrameCompositor {
                 // Intermediates are never reused across frames here, so caching
                 // them only grows memory.
                 .cacheIntermediates: false,
-                .name: "DualCamCompositor",
+                .name: "HeyGlucoCompositor",
             ]
         )
         self.backgroundColor = CIImage(color: .black).cropped(
@@ -69,6 +81,7 @@ final class FrameCompositor {
     func compose(
         buffers: [CameraSource: CVPixelBuffer],
         solution: LayoutSolution,
+        showsGluco: Bool = false,
         into destination: CVPixelBuffer
     ) {
         var image = backgroundColor
@@ -79,6 +92,7 @@ final class FrameCompositor {
             image = draw(buffer, placement: placement, over: image)
         }
 
+        if showsGluco, let gluco { image = gluco.composited(over: image) }
         context.render(
             image,
             to: destination,

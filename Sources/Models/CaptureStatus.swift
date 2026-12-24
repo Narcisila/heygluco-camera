@@ -18,7 +18,7 @@ enum CaptureInterruption: String, Equatable, Sendable {
         case .videoDeviceInUseByAnotherClient:
             String(localized: "Another app is using the camera.", comment: "Interruption")
         case .videoDeviceNotAvailableInBackground:
-            String(localized: "The camera pauses while DualCam Studio is in the background.", comment: "Interruption")
+            String(localized: "The camera pauses while HeyGluco Camera is in the background.", comment: "Interruption")
         case .videoDeviceNotAvailableWithMultipleForegroundApps:
             String(localized: "Dual camera capture needs the full screen. Close Split View to continue.", comment: "Interruption")
         case .videoDeviceNotAvailableDueToSystemPressure:

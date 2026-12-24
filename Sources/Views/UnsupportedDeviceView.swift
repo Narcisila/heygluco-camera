@@ -11,7 +11,7 @@ struct UnsupportedDeviceView: View {
             symbolName: "video.slash",
             title: String(localized: "Dual camera not available", comment: "Unsupported device"),
             message: String(
-                localized: "This device can’t run the front and rear cameras at the same time. DualCam Studio needs an iPhone XS or later — and the Simulator can’t do it at all.",
+                localized: "This device can’t run the front and rear cameras at the same time. HeyGluco Camera needs an iPhone XS or later — and the Simulator can’t do it at all.",
                 comment: "Unsupported device detail"
             )
         )

@@ -174,6 +174,7 @@ final class CameraViewModel {
     /// Pushes changed settings into the running session.
     func applyLatestSettings() {
         appEnvironment.haptics.isEnabled = settingsStore.settings.hapticsEnabled
+        layout.showsGluco = settingsStore.settings.showsGluco
         engine.apply(settings: settingsStore.settings)
     }
 
@@ -213,7 +214,9 @@ final class CameraViewModel {
 
     var availableLenses: [LensOption] { status.availableLenses }
 
-    var showsLensPicker: Bool { status.availableLenses.count > 1 }
+    var showsLensPicker: Bool {
+        status.availableLenses.count > 1 && (layout.layout != .solo || layout.dominantSource == .rear)
+    }
 
     // MARK: - Actions
 
@@ -336,7 +339,10 @@ final class CameraViewModel {
     func select(layout newLayout: VideoLayout) {
         guard layout.layout != newLayout else { return }
         appEnvironment.haptics.selectionChanged()
-        layout.layout = newLayout
+        var updated = layout
+        if newLayout == .solo { updated.splitPrimary = layout.dominantSource }
+        updated.layout = newLayout
+        layout = updated
     }
 
     func swapCameras() {

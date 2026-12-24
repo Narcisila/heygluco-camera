@@ -11,7 +11,7 @@ import Observation
 @Observable
 final class SettingsStore {
 
-    static let storageKey = "com.sathyasankar.DualCamStudio.settings.v1"
+    static let storageKey = "ro.heygluco.camera.settings.v2"
 
     var settings: AppSettings {
         didSet {
@@ -54,9 +54,19 @@ final class SettingsStore {
 
     private static func load(from defaults: UserDefaults) -> AppSettings {
         guard !LaunchArgument.resetSettings.isPresent else { return .default }
-        guard let data = defaults.data(forKey: storageKey) else { return .default }
+        let current = defaults.data(forKey: storageKey)
+        guard let data = current ?? defaults.data(forKey: "com.sathyasankar.DualCamStudio.settings.v1") else { return .default }
         do {
-            return try JSONDecoder().decode(AppSettings.self, from: data)
+            var result = try JSONDecoder().decode(AppSettings.self, from: data)
+            if current == nil {
+                result.defaultLayout = .solo
+                result.defaultDominantCamera = .front
+                result.saveIndividualStreams = false
+                if let migrated = try? JSONEncoder().encode(result) {
+                    defaults.set(migrated, forKey: storageKey)
+                }
+            }
+            return result
         } catch {
             Log.services.error("Stored settings unreadable, falling back to defaults: \(error.localizedDescription, privacy: .public)")
             return .default

@@ -25,15 +25,15 @@ struct LayoutSolverTests {
         #expect(frontFirst.base.frame == CGRect(x: 0, y: 0, width: 1, height: 1))
         #expect(frontFirst.base.isPictureInPicture == false)
 
-        #expect(frontFirst.overlay.source == .rear)
-        #expect(frontFirst.overlay.isPictureInPicture)
+        #expect(frontFirst.overlay?.source == .rear)
+        #expect(frontFirst.overlay?.isPictureInPicture == true)
 
         let rearFirst = LayoutSolver.solve(
             LayoutConfiguration(layout: .rearFullscreen),
             containerAspect: portraitAspect
         )
         #expect(rearFirst.base.source == .rear)
-        #expect(rearFirst.overlay.source == .front)
+        #expect(rearFirst.overlay?.source == .front)
     }
 
     @Test("The picture-in-picture window is square in normalized space", arguments: [
@@ -135,8 +135,8 @@ struct LayoutSolverTests {
             LayoutConfiguration(layout: .verticalSplit, splitPrimary: .rear),
             containerAspect: portraitAspect
         )
-        #expect(solution.placement(for: .rear).frame == CGRect(x: 0, y: 0, width: 1, height: 0.5))
-        #expect(solution.placement(for: .front).frame == CGRect(x: 0, y: 0.5, width: 1, height: 0.5))
+        #expect(solution.placement(for: .rear)?.frame == CGRect(x: 0, y: 0, width: 1, height: 0.5))
+        #expect(solution.placement(for: .front)?.frame == CGRect(x: 0, y: 0.5, width: 1, height: 0.5))
         #expect(solution.placements.allSatisfy { !$0.isPictureInPicture })
     }
 
@@ -146,8 +146,8 @@ struct LayoutSolverTests {
             LayoutConfiguration(layout: .horizontalSplit, splitPrimary: .front),
             containerAspect: landscapeAspect
         )
-        #expect(solution.placement(for: .front).frame == CGRect(x: 0, y: 0, width: 0.5, height: 1))
-        #expect(solution.placement(for: .rear).frame == CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
+        #expect(solution.placement(for: .front)?.frame == CGRect(x: 0, y: 0, width: 0.5, height: 1))
+        #expect(solution.placement(for: .rear)?.frame == CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
     }
 
     @Test("Split halves together cover the whole frame with no gap or overlap", arguments: [
@@ -163,6 +163,22 @@ struct LayoutSolverTests {
         #expect(!solution.placements[0].frame.intersects(solution.placements[1].frame))
     }
 
+    @Test("Solo fills the output and follows repeated camera swaps")
+    func soloCapture() {
+        for aspect in [portraitAspect, landscapeAspect] {
+            var configuration = AppSettings.default.initialLayoutConfiguration
+            for source in [CameraSource.front, .rear, .front] {
+                let output = LayoutSolver.solve(configuration, containerAspect: aspect)
+                #expect(output.placements.count == 1)
+                #expect(output.base.source == source)
+                #expect(output.base.frame == CGRect(x: 0, y: 0, width: 1, height: 1))
+                #expect(output.overlay == nil)
+                #expect(output.placement(for: source.opposite) == nil)
+                configuration.swapSources()
+            }
+        }
+    }
+
     // MARK: - Swapping
 
     @Test("Swapping exchanges the two cameras in every layout", arguments: VideoLayout.allCases)
@@ -173,11 +189,18 @@ struct LayoutSolverTests {
         configuration.swapSources()
         let after = LayoutSolver.solve(configuration, containerAspect: portraitAspect)
 
-        #expect(before.base.source == after.overlay.source)
-        #expect(before.overlay.source == after.base.source)
+        if layout == .solo {
+            #expect(before.placements.count == 1)
+            #expect(after.placements.count == 1)
+            #expect(before.base.source == .rear)
+            #expect(after.base.source == .front)
+            return
+        }
+        #expect(before.base.source == after.overlay?.source)
+        #expect(before.overlay?.source == after.base.source)
         // The arrangement itself is untouched — only who is where.
         #expect(before.base.frame == after.base.frame)
-        #expect(before.overlay.frame == after.overlay.frame)
+        #expect(before.overlay?.frame == after.overlay?.frame)
     }
 
     @Test("The dominant camera is the one shown largest")
@@ -217,8 +240,8 @@ struct LayoutSolverTests {
         )
         let size = CGSize(width: 1080, height: 1920)
 
-        #expect(solution.placement(for: .rear).rect(in: size) == CGRect(x: 0, y: 0, width: 1080, height: 960))
-        #expect(solution.placement(for: .front).rect(in: size) == CGRect(x: 0, y: 960, width: 1080, height: 960))
+        #expect(solution.placement(for: .rear)?.rect(in: size) == CGRect(x: 0, y: 0, width: 1080, height: 960))
+        #expect(solution.placement(for: .front)?.rect(in: size) == CGRect(x: 0, y: 960, width: 1080, height: 960))
     }
 
     @Test("Corner radius scales with the window, not the container")

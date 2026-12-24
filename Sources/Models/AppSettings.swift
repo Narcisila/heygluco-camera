@@ -68,6 +68,7 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     /// Also write untouched per-camera files next to the merged recording.
     var saveIndividualStreams: Bool
+    var showsGluco = false
 
     var keepScreenAwakeWhileRecording: Bool
     var hapticsEnabled: Bool
@@ -79,8 +80,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         quality: VideoQuality = .hd1080,
         frameRate: CaptureFrameRate = .fps30,
         codec: VideoCodecPreference = .hevc,
-        defaultLayout: VideoLayout = .rearFullscreen,
-        defaultDominantCamera: CameraSource = .rear,
+        defaultLayout: VideoLayout = .solo,
+        defaultDominantCamera: CameraSource = .front,
         preferredRearLens: CameraLens = .wide,
         mirrorFrontCamera: Bool = true,
         saveIndividualStreams: Bool = false,
@@ -105,11 +106,13 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     /// The starting arrangement for a fresh launch.
     var initialLayoutConfiguration: LayoutConfiguration {
-        LayoutConfiguration(
+        var result = LayoutConfiguration(
             layout: defaultLayout,
             splitPrimary: defaultDominantCamera,
             pip: pipPlacement
         )
+        result.showsGluco = showsGluco
+        return result
     }
 }
 
@@ -143,5 +146,6 @@ extension AppSettings {
             hapticsEnabled: value(.hapticsEnabled, fallback.hapticsEnabled),
             pipPlacement: value(.pipPlacement, fallback.pipPlacement)
         )
+        showsGluco = value(.showsGluco, false)
     }
 }

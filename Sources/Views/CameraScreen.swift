@@ -164,6 +164,16 @@ struct CameraScreen: View {
             }
         }
         .frame(width: stage.width, height: stage.height)
+        .overlay(alignment: .bottomTrailing) {
+            if model.layout.showsGluco {
+                let edge = min(stage.width, stage.height)
+                Image("Gluco").resizable().scaledToFit()
+                    .frame(width: edge * LayoutMetrics.glucoWidth)
+                    .padding(edge * LayoutMetrics.glucoInset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .contentShape(Rectangle())
     }
 
@@ -241,20 +251,22 @@ struct CameraScreen: View {
     private func controlBar(for model: CameraViewModel) -> some View {
         VStack(spacing: 16) {
             HStack(spacing: Theme.controlSpacing) {
+                Image("HeyMark").resizable().scaledToFit()
+                    .frame(width: 32, height: 32).accessibilityHidden(true)
                 utilityButtons(for: model)
             }
 
-            HStack {
+            HStack(spacing: 0) {
                 LayoutPicker(selection: model.layout.layout) { model.select(layout: $0) }
-                Spacer(minLength: 12)
+                Spacer(minLength: 4)
                 RecordButton(isRecording: model.isRecording, isEnabled: model.canToggleRecording) {
                     model.toggleRecording()
                 }
-                Spacer(minLength: 12)
+                Spacer(minLength: 4)
                 swapButton(for: model)
             }
         }
-        .padding(.horizontal, Theme.screenMargin)
+        .padding(.horizontal, 12)
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity)
         .background(Color.black)
@@ -262,21 +274,30 @@ struct CameraScreen: View {
 
     private func controlColumn(for model: CameraViewModel) -> some View {
         VStack(spacing: 14) {
-            HStack(spacing: 10) { utilityButtons(for: model) }
-
-            if model.showsLensPicker {
-                LensPicker(
-                    options: model.availableLenses,
-                    selection: model.status.activeLens
-                ) { model.select(lens: $0) }
+            VStack(spacing: 4) {
+                HStack(spacing: 6) { settingsAndTorch(for: model) }
+                HStack(spacing: 6) { mirrorAndExposure(for: model) }
             }
+
 
             RecordButton(isRecording: model.isRecording, isEnabled: model.canToggleRecording) {
                 model.toggleRecording()
             }
 
-            LayoutPicker(selection: model.layout.layout) { model.select(layout: $0) }
-            swapButton(for: model)
+            HStack(spacing: 6) {
+                Menu {
+                    ForEach(VideoLayout.allCases) { mode in
+                        Button { model.select(layout: mode) } label: {
+                            Label(mode.displayName, systemImage: mode.symbolName)
+                        }
+                    }
+                } label: {
+                    Image(systemName: model.layout.layout.symbolName)
+                        .frame(width: 42, height: 44)
+                }
+                .accessibilityLabel("Layout")
+                swapButton(for: model)
+            }
         }
         .padding(.horizontal, 14)
         .frame(width: 132)
@@ -286,6 +307,12 @@ struct CameraScreen: View {
 
     @ViewBuilder
     private func utilityButtons(for model: CameraViewModel) -> some View {
+        settingsAndTorch(for: model)
+        mirrorAndExposure(for: model)
+    }
+
+    @ViewBuilder
+    private func settingsAndTorch(for model: CameraViewModel) -> some View {
         Button { isShowingSettings = true } label: {
             Image(systemName: "gearshape")
         }
@@ -302,6 +329,10 @@ struct CameraScreen: View {
         .accessibilityLabel("Torch")
         .accessibilityIdentifier("torchButton")
 
+    }
+
+    @ViewBuilder
+    private func mirrorAndExposure(for model: CameraViewModel) -> some View {
         Button { model.toggleMirror() } label: {
             Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
         }

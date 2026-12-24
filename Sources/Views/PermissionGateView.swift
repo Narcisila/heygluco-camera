@@ -24,14 +24,12 @@ struct PermissionGateView: View {
             VStack(spacing: 28) {
                 Spacer(minLength: 0)
 
-                Image(systemName: isBlocked ? "lock.circle.fill" : "camera.metering.center.weighted")
-                    .font(.system(size: 64, weight: .light))
-                    .foregroundStyle(.white)
-                    .symbolRenderingMode(.hierarchical)
+                Image("Gluco").resizable().scaledToFit()
+                    .frame(height: 92)
                     .accessibilityHidden(true)
 
                 VStack(spacing: 12) {
-                    Text(isBlocked ? "Access Needed" : "DualCam Studio")
+                    Text(isBlocked ? "Access Needed" : "HeyGluco Camera")
                         .font(.largeTitle.bold())
                         .foregroundStyle(.white)
 
@@ -76,12 +74,12 @@ struct PermissionGateView: View {
     private var explanation: String {
         if isBlocked {
             String(
-                localized: "DualCam Studio records both cameras at once, with sound. Turn Camera and Microphone back on in Settings to continue.",
+                localized: "HeyGluco Camera records both cameras at once, with sound. Turn Camera and Microphone back on in Settings to continue.",
                 comment: "Shown when permissions were denied"
             )
         } else {
             String(
-                localized: "Record the front and rear cameras at the same time. We need the camera and microphone to do it — nothing leaves your device.",
+                localized: "Use both cameras to switch angles in a single video. Enable the microphone to record sound.",
                 comment: "Shown before requesting permissions"
             )
         }

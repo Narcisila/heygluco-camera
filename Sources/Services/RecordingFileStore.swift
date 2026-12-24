@@ -12,7 +12,7 @@ enum RecordingChannelKind: String, CaseIterable, Sendable {
 
     var filenameSuffix: String {
         switch self {
-        case .merged: "dualcam"
+        case .merged: "heygluco"
         case .front: "front"
         case .rear: "rear"
         }

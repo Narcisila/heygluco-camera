@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DualCamStudioApp: App {
+struct HeyGlucoCameraApp: App {
 
     @State private var environment = AppEnvironment()
 

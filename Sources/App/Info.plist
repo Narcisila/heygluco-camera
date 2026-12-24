@@ -24,7 +24,7 @@
 	<true/>
 
 	<key>NSCameraUsageDescription</key>
-	<string>HeyGluco Camera records the front and rear cameras at the same time. Camera access is required to show the previews and record video.</string>
+	<string>HeyGluco Camera uses both cameras so you can switch between selfie and rear views while recording.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>HeyGluco Camera records audio alongside your video so your recordings have sound.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

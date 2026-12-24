@@ -84,7 +84,7 @@ enum RecordingError: Error, Equatable, Sendable, LocalizedError {
         case .noFramesCaptured:
             String(localized: "No video was captured.", comment: "Error")
         case .photoLibraryDenied:
-            String(localized: "DualCam Studio can’t save to Photos.", comment: "Error")
+            String(localized: "HeyGluco Camera can’t save to Photos.", comment: "Error")
         case .photoLibrarySaveFailed:
             String(localized: "The recording couldn’t be saved to Photos.", comment: "Error")
         case .alreadyRecording:

@@ -5,6 +5,8 @@ import Foundation
 /// The same value drives the live preview and the recorded composition, so the
 /// naming here is deliberately unambiguous — see the diagrams on each case.
 enum VideoLayout: String, CaseIterable, Codable, Sendable, Identifiable {
+    case solo
+
     /// Front camera fills the frame, rear camera sits in the picture-in-picture window.
     ///
     /// ```
@@ -53,8 +55,9 @@ enum VideoLayout: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .frontFullscreen: String(localized: "Front Full", comment: "Layout name")
-        case .rearFullscreen: String(localized: "Rear Full", comment: "Layout name")
+        case .solo: String(localized: "Solo", comment: "One visible camera")
+        case .frontFullscreen: String(localized: "Front + PiP", comment: "Layout name")
+        case .rearFullscreen: String(localized: "Rear + PiP", comment: "Layout name")
         case .verticalSplit: String(localized: "Vertical Split", comment: "Layout name")
         case .horizontalSplit: String(localized: "Horizontal Split", comment: "Layout name")
         }
@@ -62,6 +65,7 @@ enum VideoLayout: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var symbolName: String {
         switch self {
+        case .solo: "rectangle.inset.filled"
         case .frontFullscreen: "person.crop.rectangle"
         case .rearFullscreen: "camera.viewfinder"
         case .verticalSplit: "rectangle.split.1x2"
@@ -73,7 +77,7 @@ enum VideoLayout: String, CaseIterable, Codable, Sendable, Identifiable {
     var usesPictureInPicture: Bool {
         switch self {
         case .frontFullscreen, .rearFullscreen: true
-        case .verticalSplit, .horizontalSplit: false
+        case .solo, .verticalSplit, .horizontalSplit: false
         }
     }
 
@@ -85,7 +89,7 @@ enum VideoLayout: String, CaseIterable, Codable, Sendable, Identifiable {
         switch self {
         case .frontFullscreen: .front
         case .rearFullscreen: .rear
-        case .verticalSplit, .horizontalSplit: nil
+        case .solo, .verticalSplit, .horizontalSplit: nil
         }
     }
 
@@ -96,6 +100,7 @@ enum VideoLayout: String, CaseIterable, Codable, Sendable, Identifiable {
     /// ``LayoutConfiguration/splitPrimary`` instead and the layout is unchanged.
     var swappingSources: VideoLayout {
         switch self {
+        case .solo: .solo
         case .frontFullscreen: .rearFullscreen
         case .rearFullscreen: .frontFullscreen
         case .verticalSplit: .verticalSplit

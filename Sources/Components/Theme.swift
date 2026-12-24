@@ -9,9 +9,9 @@ enum Theme {
 
     // MARK: Colour
 
-    /// The recording red. Matches the system red so it reads as "recording"
+    /// The recording red. Uses the brand coral so it reads as "recording"
     /// rather than "error".
-    static let recordRed = Color(red: 1.0, green: 0.231, blue: 0.188)
+    static let recordRed = Color(red: 1.0, green: 0.380, blue: 0.239)
 
     /// Text and glyphs over live video.
     static let onVideo = Color.white

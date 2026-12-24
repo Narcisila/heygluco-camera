@@ -193,7 +193,7 @@ final class RecordingCoordinator: @unchecked Sendable {
 
         let state = Log.signposter.beginInterval("composeFrame")
         let solution = LayoutSolver.solve(layout, containerAspect: plan.containerAspect)
-        compositor.compose(buffers: latestBuffers, solution: solution, into: destination)
+        compositor.compose(buffers: latestBuffers, solution: solution, showsGluco: layout.showsGluco, into: destination)
         Log.signposter.endInterval("composeFrame", state)
 
         merged.append(pixelBuffer: destination, at: time)

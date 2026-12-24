@@ -7,7 +7,7 @@ import os
 /// gives a usable trace on device — which matters here, because most of the
 /// interesting failures only ever happen on real hardware.
 enum Log {
-    private static let subsystem = "com.sathyasankar.DualCamStudio"
+    private static let subsystem = "ro.heygluco.camera"
 
     /// Session lifecycle, device discovery, format negotiation.
     static let capture = Logger(subsystem: subsystem, category: "capture")

@@ -72,6 +72,12 @@ final class CameraUITests: XCTestCase {
         recordButton.tap()
         XCTAssertTrue(timer.waitForExistence(timeout: 3), "The timer should appear once recording")
 
+        XCTAssertTrue(app.buttons["layout.solo"].isSelected)
+        for _ in 0..<2 {
+            app.buttons["swapButton"].tap()
+            XCTAssertTrue(timer.exists)
+            XCTAssertFalse(app.otherElements["pipWindow"].exists)
+        }
         recordButton.tap()
         // The timer should disappear again once the recording is finalized.
         XCTAssertTrue(timer.waitForNonExistence(timeout: 6), "The timer outlived the recording")
@@ -84,6 +90,7 @@ final class CameraUITests: XCTestCase {
         try XCTSkipUnless(picker.waitForExistence(timeout: 8), "Camera screen unavailable")
 
         for identifier in [
+            "layout.solo",
             "layout.frontFullscreen",
             "layout.verticalSplit",
             "layout.horizontalSplit",

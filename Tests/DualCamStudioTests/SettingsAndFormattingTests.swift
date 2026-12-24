@@ -13,6 +13,7 @@ struct AppSettingsTests {
         settings.frameRate = .fps60
         settings.codec = .h264
         settings.defaultLayout = .horizontalSplit
+        settings.showsGluco = true
         settings.saveIndividualStreams = true
         settings.mirrorFrontCamera = false
         settings.pipPlacement = PiPPlacement(
