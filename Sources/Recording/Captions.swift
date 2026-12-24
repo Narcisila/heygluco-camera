@@ -9,6 +9,7 @@ struct CaptionClip: Identifiable, Sendable {
     let url: URL
     let cuts: [TimeInterval]
     let transcribe: Bool
+    let protected: [QuietSpan]
 }
 
 struct CaptionWord: Sendable {
@@ -469,5 +470,176 @@ enum StudioSRT {
             let text = cue.text.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
             return "\(index + 1)\r\n\(stamp(start)) --> \(stamp(end))\r\n\(text)\r\n\r\n"
         }.joined()
+    }
+}
+
+enum SilenceMode: String, CaseIterable {
+    case natural = "Natural", balanced = "Balanced", dynamic = "Dynamic", custom = "Custom"
+    var minimum: Double {
+        switch self {
+        case .natural: return 2
+        case .balanced: return 1
+        case .dynamic: return 0.6
+        case .custom: return 1
+        }
+    }
+}
+
+struct QuietSpan: Equatable, Sendable, Identifiable {
+    let start: Double
+    let end: Double
+    var id: Double { start }
+    var length: Double { end - start }
+}
+
+struct SilenceEdit: Equatable, Sendable {
+    var cuts: [QuietSpan] = []
+    var removed: Double { cuts.reduce(0) { $0 + $1.length } }
+
+    // Times kept in the editor are always on the original timeline.
+    func output(_ time: Double) -> Double {
+        var result = time
+        for cut in cuts {
+            if time <= cut.start { break }
+            result -= min(time, cut.end) - cut.start
+        }
+        return max(0, result)
+    }
+
+    func source(_ time: Double) -> Double {
+        var result = time
+        for cut in cuts {
+            if result + 0.000001 < cut.start { break }
+            result += cut.length
+        }
+        return result
+    }
+
+    func captions(_ cues: [CaptionCue]) -> [CaptionCue] {
+        guard !cuts.isEmpty else { return cues }
+        return cues.compactMap { cue in
+            var copy = cue
+            copy.start = output(cue.start)
+            copy.end = output(cue.end)
+            let length = copy.end - copy.start
+            guard length > 0.001 else { return nil }
+            copy.anchors = cue.anchors.map { fraction in
+                let t = cue.start + fraction * (cue.end - cue.start)
+                return min(1, max(0, (output(t) - copy.start) / length))
+            }
+            return copy
+        }
+    }
+
+    static func proposals(_ quiet: [QuietSpan], minimum: Double, padding: Double,
+                          protected: [QuietSpan]) -> [QuietSpan] {
+        let blocks = protected.sorted { $0.start < $1.start }
+        var result: [QuietSpan] = []
+        func propose(_ a: Double, _ b: Double) {
+            guard b - a >= minimum else { return }
+            let start = ceil((a + padding) * 600) / 600
+            let end = floor((b - padding) * 600) / 600
+            if end - start >= 0.1 { result.append(QuietSpan(start: start, end: end)) }
+        }
+        for span in quiet {
+            var edge = span.start
+            for block in blocks {
+                if block.start >= span.end { break }
+                if block.end <= edge { continue }
+                propose(edge, block.start)
+                edge = max(edge, block.end)
+            }
+            propose(edge, span.end)
+        }
+        return result
+    }
+
+    func asset(_ url: URL, duration: Double) throws -> AVAsset {
+        let original = AVURLAsset(url: url)
+        guard !cuts.isEmpty else { return original }
+        let movie = AVMutableComposition()
+        let full = CMTimeRange(start: .zero, duration: CMTime(seconds: duration, preferredTimescale: 60000))
+        try movie.insertTimeRange(full, of: original, at: .zero)
+        if let sourceTrack = original.tracks(withMediaType: .video).first,
+           let track = movie.tracks(withMediaType: .video).first as? AVMutableCompositionTrack {
+            track.preferredTransform = sourceTrack.preferredTransform
+        }
+        for cut in cuts.reversed() {
+            movie.removeTimeRange(CMTimeRange(start: CMTime(seconds: cut.start, preferredTimescale: 600),
+                                              end: CMTime(seconds: cut.end, preferredTimescale: 600)))
+        }
+        return movie
+    }
+}
+
+enum QuietAudio {
+    static func scan(_ url: URL, duration: Double, db: Double) async throws -> [QuietSpan] {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+            throw CaptionProblem("No audio track. Original unchanged.")
+        }
+        return try read(asset, track: track, duration: duration, db: db)
+    }
+
+    private static func read(_ asset: AVAsset, track: AVAssetTrack, duration: Double, db: Double) throws -> [QuietSpan] {
+        let reader = try AVAssetReader(asset: asset)
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        let stream = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        guard reader.canAdd(stream) else { throw CaptionProblem("Cannot decode this audio track.") }
+        reader.add(stream)
+        guard reader.startReading() else { throw CaptionProblem("Cannot start audio analysis.") }
+        defer { if reader.status == .reading { reader.cancelReading() } }
+        let limit = 32768.0 * pow(10.0, db / 20)
+        var spans: [QuietSpan] = []
+        var active = 0.0
+        var samples = [Int16](repeating: 0, count: 2048)
+        while let sample = stream.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            guard let block = CMSampleBufferGetDataBuffer(sample),
+                  let format = CMSampleBufferGetFormatDescription(sample),
+                  let info = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
+                  info.mSampleRate > 0, info.mChannelsPerFrame > 0 else {
+                throw CaptionProblem("Unsupported audio format.")
+            }
+            let channels = Int(info.mChannelsPerFrame)
+            let frames = CMSampleBufferGetNumSamples(sample)
+            let origin = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+            guard origin.isFinite, frames > 0 else { continue }
+            let step = max(1, Int(info.mSampleRate / 50))
+            for offset in stride(from: 0, to: frames, by: step) {
+                let count = min(step, frames - offset)
+                let n = count * channels
+                if samples.count < n { samples = Array(repeating: 0, count: n) }
+                let status = samples.withUnsafeMutableBytes { raw -> OSStatus in
+                    CMBlockBufferCopyDataBytes(block, atOffset: offset * channels * 2,
+                                               dataLength: n * 2, destination: raw.baseAddress!)
+                }
+                guard status == 0 else { throw CaptionProblem("Cannot read microphone samples.") }
+                var energy = 0.0
+                var peak = 0.0
+                for i in 0..<n {
+                    let v = Double(samples[i])
+                    energy += v * v
+                    peak = max(peak, abs(v))
+                }
+                let a = max(0, origin + Double(offset) / info.mSampleRate)
+                let b = min(duration, origin + Double(offset + count) / info.mSampleRate)
+                guard b > a else { continue }
+                if energy >= limit * limit * Double(n) || peak > limit * 5 {
+                    active += b - a
+                } else if let last = spans.last, abs(last.end - a) < 0.0001 {
+                    spans[spans.count - 1] = QuietSpan(start: last.start, end: b)
+                } else {
+                    spans.append(QuietSpan(start: a, end: b))
+                }
+            }
+        }
+        guard reader.status == .completed else { throw CaptionProblem("Audio scan incomplete. Try again.") }
+        guard active >= 0.25 else { throw CaptionProblem("Too little audible audio to trim safely. Try a lower threshold.") }
+        return spans.filter { $0.length >= 0.5 }
     }
 }

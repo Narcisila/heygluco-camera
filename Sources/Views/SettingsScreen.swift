@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @Environment(DeviceConditionMonitor.self) private var conditions
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage("smart.editor") private var smart = false
     @AppStorage("social.editor") private var social = false
     @AppStorage("social.guide") private var guide = StudioGuide.reels
     @AppStorage("product.editor") private var productEditor = false
@@ -69,6 +70,11 @@ struct SettingsScreen: View {
                     Text("Romanian captions")
                 } footer: {
                     Text("Open Edit Captions after saving the original. Recognition runs on device when supported. Apple processing requires a separate choice. Export saves a second video.")
+                }
+                Section {
+                    Toggle("Smart Silence Removal", isOn: $smart)
+                } footer: {
+                    Text("Review quiet sections after recording. Screen recordings and transitions are protected. Your original stays in Photos.")
                 }
                 Section {
                     Toggle("Social Media Studio", isOn: $social)

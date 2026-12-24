@@ -54,7 +54,7 @@ struct ReturnCover {
 @available(iOS 27.0, *)
 enum TakeExporter {
     // Camera clips already contain their watermark. Both wipes are visual only.
-    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), entrySeconds: Double = 0, coverSeconds: Double = 0, destination: URL) async throws -> (duration: TimeInterval, cuts: [TimeInterval]) {
+    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), entrySeconds: Double = 0, coverSeconds: Double = 0, destination: URL) async throws -> (duration: TimeInterval, cuts: [TimeInterval], protected: [QuietSpan]) {
         let movie = AVMutableComposition()
         guard let video = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               let voice = movie.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
@@ -126,7 +126,11 @@ enum TakeExporter {
               !tracks.isEmpty, !sounds.isEmpty else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return (actual.seconds, cuts)
+        var protected = covers.map { QuietSpan(start: $0.begin, end: $0.begin + $0.duration) }
+        if screen != nil {
+            protected.append(QuietSpan(start: screenStart, end: screenStart + screenLength))
+        }
+        return (actual.seconds, cuts, protected)
     }
 
     private static func overlays(_ size: CGSize, gluco: Bool, animated: Bool, placement: GlucoPlacement,

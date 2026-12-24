@@ -508,3 +508,35 @@ struct SocialStudioTests {
         #expect(StudioFormat.feed.size == CGSize(width: 1080, height: 1350))
     }
 }
+
+@Suite("Smart Silence Removal")
+struct PauseEditingTests {
+    @Test func protectScreenAndTransitions() {
+        let spans = SilenceEdit.proposals([QuietSpan(start: 0, end: 15)], minimum: 1, padding: 0.25,
+            protected: [QuietSpan(start: 4, end: 10), QuietSpan(start: 3, end: 5), QuietSpan(start: 9, end: 11)])
+        #expect(spans == [QuietSpan(start: 0.25, end: 2.75), QuietSpan(start: 11.25, end: 14.75)])
+    }
+
+    @Test func sourceAndExportTiming() {
+        let edit = SilenceEdit(cuts: [QuietSpan(start: 2, end: 4), QuietSpan(start: 6, end: 7)])
+        #expect(edit.removed == 3)
+        #expect(edit.output(1) == 1)
+        #expect(edit.output(3) == 2)
+        #expect(edit.source(2) == 4)
+        #expect(edit.source(4) == 7)
+        #expect(edit.source(edit.output(9)) == 9)
+        let cues = edit.captions([CaptionCue(start: 8, end: 10, text: "Bună ziua")])
+        #expect(cues.first?.start == 5)
+        #expect(cues.first?.end == 7)
+        #expect(StudioSRT.encode(cues).contains("00:00:05,000 --> 00:00:07,000"))
+    }
+
+    @Test func thresholdAndExclusions() {
+        let spans = [QuietSpan(start: 0, end: 0.8), QuietSpan(start: 2, end: 3.5)]
+        let cuts = SilenceEdit.proposals(spans, minimum: 1, padding: 0.25, protected: [])
+        #expect(cuts == [QuietSpan(start: 2.25, end: 3.25)])
+        #expect(SilenceEdit.proposals(spans, minimum: 2, padding: 0.3, protected: []).isEmpty)
+        #expect(SilenceEdit.proposals(spans, minimum: 0.6, padding: 0.12, protected: []).count == 2)
+        #expect(SilenceEdit().output(12) == 12)
+    }
+}
