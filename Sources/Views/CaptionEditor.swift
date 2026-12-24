@@ -8,6 +8,16 @@ import CoreImage
 struct CaptionEditor: View {
     let clip: CaptionClip
     let close: () -> Void
+    @AppStorage("smart.editor") private var smart = false
+    @State private var silence = SilenceEdit()
+    @State private var playingEdit = SilenceEdit()
+    @State private var savedEdit = SilenceEdit()
+    @State private var quiet: [QuietSpan]?
+    @State private var keep = Set<Double>()
+    @State private var mode = SilenceMode.balanced
+    @State private var minimum = 1.0
+    @State private var threshold = -42.0
+    @State private var padding = 0.18
     @AppStorage("social.editor") private var social = false
     @AppStorage("social.guide") private var guide = StudioGuide.reels
     @State private var format = StudioFormat.original
@@ -15,6 +25,7 @@ struct CaptionEditor: View {
     @State private var savedFormat = StudioFormat.original
     @State private var savedFill = false
     @State private var aspect: CGFloat = 0
+    @State private var originalAspect: CGFloat = 0
     @State private var outputFile: StudioDocument?
     @State private var showingFile = false
     @AppStorage("product.editor") private var productEditor = false
@@ -38,7 +49,7 @@ struct CaptionEditor: View {
 
     private var valid: Bool {
         guard !shopLoading, duration > 0, !card.enabled || card.valid(duration) else { return false }
-        return cues.isEmpty ? (card.enabled || social) : CaptionCue.valid(cues, duration: duration)
+        return cues.isEmpty ? (card.enabled || social || smart) : CaptionCue.valid(cues, duration: duration)
     }
     private var local: Bool { RomanianCaptions.recognizer()?.supportsOnDeviceRecognition == true }
     private var busy: Bool { work != nil }
@@ -52,16 +63,16 @@ struct CaptionEditor: View {
                     VStack(spacing: 0) { video.frame(height: 228); controls }
                 }
             }
-            .navigationTitle(social ? "Social Media Studio" : "Edit Captions")
+            .navigationTitle(smart ? "Smart Editing" : social ? "Social Media Studio" : "Edit Captions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        if format == savedFormat && fill == savedFill && (cues.isEmpty || exported == cues) && (savedCard == card || (savedCard == nil && !card.enabled)) { close() } else { confirmClose = true }
+                        if silence == savedEdit && format == savedFormat && fill == savedFill && (cues.isEmpty || exported == cues) && (savedCard == card || (savedCard == nil && !card.enabled)) { close() } else { confirmClose = true }
                     }.disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Export Video") { export() }.disabled(busy || !valid)
+                    Button("Export Video") { export() }.disabled(busy || !valid || outdatedCuts)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -102,6 +113,7 @@ struct CaptionEditor: View {
                     let bounds = CGRect(origin: .zero, size: size).applying(transform)
                     if bounds.height > 0 { aspect = bounds.width / bounds.height }
                 }
+                originalAspect = aspect
                 duration = length.seconds
                 player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 status = "Original saved in Photos. Review names, numbers and units before export."
@@ -150,9 +162,10 @@ struct CaptionEditor: View {
                 }
             }
             Group {
-                if social && duration > 0 { studioControls.disabled(shopLoading) }
+                if smart && duration > 0 { silenceControls.disabled(shopLoading) }
+                if social && duration > 0 { studioControls.disabled(shopLoading || outdatedCuts) }
                 if productEditor && duration > 0 {
-                    DeckPanel(deck: $card, loading: $shopLoading, duration: duration, playhead: { player.currentTime().seconds }) {
+                    DeckPanel(deck: $card, loading: $shopLoading, duration: duration, playhead: { playheadTime }) {
                         preview(from: card.scheduled.first?.start ?? 0)
                     }
                 }
@@ -182,14 +195,14 @@ struct CaptionEditor: View {
                 }
                 Section {
                     Button("Add at playhead", systemImage: "plus.circle") { add() }.disabled(duration <= 0)
-                    if !cues.isEmpty && !valid {
+                    if !cues.isEmpty && !CaptionCue.valid(cues, duration: duration) {
                         Text("Check empty captions, text over 64 characters, overlapping times and clip limits.")
                             .font(.footnote).foregroundStyle(Theme.recordRed)
                     }
                     ForEach($cues) { $cue in
                         CaptionRow(cue: $cue, duration: duration) {
                             if valid { preview(from: cue.start) }
-                            else { player.seek(to: CMTime(seconds: cue.start, preferredTimescale: 600)) }
+                            else { player.seek(to: CMTime(seconds: playingEdit.output(cue.start), preferredTimescale: 600)) }
                         }
                     }
                     .onDelete { offsets in cues.remove(atOffsets: offsets) }
@@ -209,7 +222,7 @@ struct CaptionEditor: View {
 
     private func add() {
         player.pause()
-        let current = player.currentTime().seconds
+        let current = playheadTime
         let start = current.isFinite ? max(0, current) : 0
         let next = cues.firstIndex { $0.start >= start } ?? cues.count
         let end = min(start + 2.5, next < cues.count ? cues[next].start : duration)
@@ -247,13 +260,16 @@ struct CaptionEditor: View {
     private func preview(from time: Double, play: Bool = true) {
         dismissKeyboard()
         player.pause()
-        let asset = AVURLAsset(url: clip.url)
+        let asset: AVAsset
+        do { asset = try silence.asset(clip.url, duration: duration) }
+        catch { status = error.localizedDescription; return }
         let item = AVPlayerItem(asset: asset)
         do { item.videoComposition = try composition(asset) }
         catch { status = error.localizedDescription; return }
         if let size = item.videoComposition?.renderSize, size.height > 0 { aspect = size.width / size.height }
+        playingEdit = silence
         player.replaceCurrentItem(with: item)
-        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.seek(to: CMTime(seconds: silence.output(time), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         if play { player.play() }
     }
 
@@ -261,7 +277,15 @@ struct CaptionEditor: View {
         var product: [ProductLayer] = []
         if card.enabled {
             guard card.valid(duration) else { throw CaptionProblem("Check product details and timing.") }
-            let entries = card.scheduled
+            let entries = card.scheduled.compactMap { entry -> ShopCard? in
+                var timed = entry
+                timed.start = silence.output(entry.start)
+                timed.end = silence.output(entry.end)
+                return timed.end - timed.start > 0.001 ? timed : nil
+            }
+            guard entries.count == card.scheduled.count else {
+                throw CaptionProblem("A product is inside a removed pause. Keep that pause or change product timing.")
+            }
             for (index, entry) in entries.enumerated() {
                 let renderer = ImageRenderer(content: ShopBanner(card: entry, number: index, total: entries.count))
                 renderer.scale = 3
@@ -270,7 +294,11 @@ struct CaptionEditor: View {
                                             position: entry.position, scale: card.scale, fade: card.fade))
             }
         }
-        return try CaptionPainter(cues, style: style, position: position, product: product).composition(for: asset, format: format, fill: fill)
+        let timedCues = silence.captions(cues)
+        guard timedCues.count == cues.count else {
+            throw CaptionProblem("A caption is inside a removed pause. Keep that pause or adjust its timing.")
+        }
+        return try CaptionPainter(timedCues, style: style, position: position, product: product).composition(for: asset, format: format, fill: fill)
     }
 
     private func export() {
@@ -282,7 +310,7 @@ struct CaptionEditor: View {
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
             defer { try? FileManager.default.removeItem(at: output); saving = false; work = nil }
             do {
-                let asset = AVURLAsset(url: clip.url)
+                let asset = try silence.asset(clip.url, duration: duration)
                 guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality)
                 else { throw CaptionProblem("Cannot open the video exporter.") }
                 session.videoComposition = try composition(asset)
@@ -291,9 +319,9 @@ struct CaptionEditor: View {
                 let result = AVURLAsset(url: output)
                 let length = try await result.load(.duration)
                 let videos = try await result.loadTracks(withMediaType: .video)
-                let originalSound = try await asset.loadTracks(withMediaType: .audio)
+                let originalSound = try await AVURLAsset(url: clip.url).loadTracks(withMediaType: .audio)
                 let sounds = try await result.loadTracks(withMediaType: .audio)
-                guard abs(length.seconds - duration) < 0.25, !videos.isEmpty,
+                guard abs(length.seconds - (duration - silence.removed)) < 0.25, !videos.isEmpty,
                       originalSound.isEmpty || !sounds.isEmpty else { throw CaptionProblem("The exported file is incomplete.") }
                 try Task.checkCancellation()
                 if let expected = format.size, let track = videos.first {
@@ -309,6 +337,7 @@ struct CaptionEditor: View {
                 try await PhotoLibraryService().save(videoAt: output)
                 exported = cues
                 savedCard = card
+                savedEdit = silence
                 savedFormat = format
                 savedFill = fill
                 status = "Edited copy saved in Photos. Your original is unchanged."
@@ -835,10 +864,10 @@ private extension CaptionEditor {
             Button("Save cover · JPEG", systemImage: "photo") { makeCover() }.disabled(!valid)
             Button("Export captions · SRT", systemImage: "captions.bubble") {
                 player.pause()
-                outputFile = StudioDocument(Data(StudioSRT.encode(cues).utf8),
+                outputFile = StudioDocument(Data(StudioSRT.encode(silence.captions(cues)).utf8),
                     name: "HeyGluco.srt", kind: UTType(filenameExtension: "srt") ?? .data)
                 showingFile = true
-            }.disabled(!CaptionCue.valid(cues, duration: duration))
+            }.disabled(!CaptionCue.valid(cues, duration: duration) || silence.captions(cues).count != cues.count)
         } header: {
             Text("Social Media Studio")
         } footer: {
@@ -848,18 +877,18 @@ private extension CaptionEditor {
 
     var playheadTime: Double {
         let t = player.currentTime().seconds
-        return t.isFinite ? min(max(0, t), max(0, duration - 0.01)) : 0
+        return t.isFinite ? min(max(0, playingEdit.source(t)), max(0, duration - 0.01)) : 0
     }
 
     func makeCover() {
         guard !busy && valid else { return }
         player.pause()
-        let time = CMTime(seconds: playheadTime, preferredTimescale: 60000)
+        let time = CMTime(seconds: silence.output(playheadTime), preferredTimescale: 60000)
         progress = "Preparing cover…"
         work = Task { @MainActor in
             defer { work = nil }
             do {
-                let asset = AVURLAsset(url: clip.url)
+                let asset = try silence.asset(clip.url, duration: duration)
                 let generator = AVAssetImageGenerator(asset: asset)
                 generator.videoComposition = try composition(asset)
                 generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 15)
@@ -872,6 +901,133 @@ private extension CaptionEditor {
                 showingFile = true
             } catch {
                 status = Task.isCancelled ? "Cover cancelled." : error.localizedDescription
+            }
+        }
+    }
+}
+
+private extension CaptionEditor {
+    var outdatedCuts: Bool {
+        guard smart, !silence.cuts.isEmpty else { return false }
+        return quiet == nil || proposals.filter { !keep.contains($0.id) } != silence.cuts
+    }
+
+    var pauseLimit: Double { mode == .custom ? minimum : mode.minimum }
+
+    var proposals: [QuietSpan] {
+        let guardTime: Double
+        switch mode {
+        case .natural: guardTime = 0.30
+        case .balanced: guardTime = 0.18
+        case .dynamic: guardTime = 0.12
+        case .custom: guardTime = padding
+        }
+        let speech = cues.filter { $0.start.isFinite && $0.end > $0.start }.map {
+            QuietSpan(start: $0.start, end: $0.end)
+        }
+        return SilenceEdit.proposals(quiet ?? [], minimum: pauseLimit, padding: guardTime,
+                                     protected: clip.protected + speech)
+    }
+
+    var silenceControls: some View {
+        Section {
+            Picker("Pace", selection: $mode) {
+                ForEach(SilenceMode.allCases, id: \.rawValue) { Text($0.rawValue).tag($0) }
+            }
+            .onChange(of: mode) { _, _ in
+                keep.removeAll()
+                if threshold != -42 { quiet = nil; threshold = -42 }
+            }
+            if mode == .custom {
+                Stepper("Minimum · \(minimum, specifier: "%.1f") s", value: $minimum, in: 0.5...6, step: 0.1)
+                Stepper("Keep each side · \(padding, specifier: "%.2f") s", value: $padding, in: 0.10...0.45, step: 0.05)
+                    .onChange(of: padding) { _, _ in keep.removeAll() }
+                Stepper("Quiet below \(Int(threshold)) dBFS", value: $threshold, in: -60 ... -30, step: 2)
+                    .onChange(of: threshold) { _, _ in quiet = nil; keep.removeAll() }
+            }
+            Button(quiet == nil ? "Analyze pauses" : "Analyze again", systemImage: "waveform") { analyzePauses() }
+            if quiet != nil { pauseReview }
+            if !silence.cuts.isEmpty {
+                if outdatedCuts {
+                    Text("Cuts changed. Reapply your selection or restore original timing before export.")
+                        .font(.footnote).foregroundStyle(Theme.recordRed)
+                }
+                Text(String(format: "Applied · %.1f s removed", silence.removed)).foregroundStyle(Theme.teal)
+                Button("Restore original timing") {
+                    let t = playheadTime
+                    silence = SilenceEdit()
+                    preview(from: t, play: false)
+                }
+            }
+        } header: {
+            Text("Smart Silence Removal")
+        } footer: {
+            Text("Quiet intervals of at least \(pauseLimit, specifier: "%.1f") s are reviewed locally. Screen clips, transitions and existing captions are protected. Times below refer to the original. Only applied cuts affect export.")
+        }
+    }
+
+    @ViewBuilder var pauseReview: some View {
+        let candidates = proposals
+        let plan = SilenceEdit(cuts: candidates.filter { !keep.contains($0.id) })
+        if candidates.isEmpty {
+            Text("No eligible pauses at this setting.").font(.footnote)
+        } else {
+            LabeledContent("Original", value: String(format: "%.1f s", duration))
+            LabeledContent("Proposed", value: String(format: "%.1f s", duration - plan.removed))
+            LabeledContent("Time saved", value: String(format: "%.1f s", plan.removed))
+            DisclosureGroup("Review pauses · \(plan.cuts.count) of \(candidates.count)") {
+                ForEach(candidates) { gap in
+                    VStack(alignment: .leading) {
+                        Toggle(isOn: Binding(get: { !keep.contains(gap.id) }, set: { remove in
+                            if remove { keep.remove(gap.id) } else { keep.insert(gap.id) }
+                        })) {
+                            Text(String(format: "Trim %.2f – %.2f s", gap.start, gap.end))
+                                .font(.subheadline.monospacedDigit())
+                        }
+                        Button("Listen to original", systemImage: "play.circle") {
+                            player.pause()
+                            playingEdit = SilenceEdit()
+                            player.replaceCurrentItem(with: AVPlayerItem(url: clip.url))
+                            aspect = originalAspect
+                            player.seek(to: CMTime(seconds: max(0, gap.start - 1), preferredTimescale: 600),
+                                        toleranceBefore: .zero, toleranceAfter: .zero)
+                            player.play()
+                        }.buttonStyle(.borderless)
+                    }
+                }
+            }
+            if plan != silence {
+                Text("Pending changes. Apply to update the export.").font(.footnote)
+            }
+            Button("Apply & preview", systemImage: "scissors") {
+                silence = plan
+                preview(from: max(0, (plan.cuts.first?.start ?? 0) - 1.5))
+            }.disabled(!valid || (plan.cuts.isEmpty && silence.cuts.isEmpty))
+        }
+    }
+
+    func analyzePauses() {
+        guard !busy else { return }
+        player.pause()
+        progress = "Analyzing microphone audio…"
+        let url = clip.url
+        let length = duration
+        let db = threshold
+        work = Task { @MainActor in
+            defer { work = nil }
+            do {
+                let scan = Task.detached(priority: .userInitiated) {
+                    try await QuietAudio.scan(url, duration: length, db: db)
+                }
+                let result = try await withTaskCancellationHandler(operation: {
+                    try await scan.value
+                }, onCancel: { scan.cancel() })
+                try Task.checkCancellation()
+                quiet = result
+                keep.removeAll()
+                status = "Review the proposed cuts before applying. Your original is unchanged."
+            } catch {
+                status = Task.isCancelled ? "Analysis cancelled." : error.localizedDescription
             }
         }
     }

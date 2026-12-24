@@ -261,7 +261,7 @@ final class CameraViewModel {
             guard bytes > 0 else { throw CocoaError(.fileWriteUnknown) }
             await save(RecordingResult(startedAt: intro.startedAt, duration: joined.duration, files: [
                 RecordedFile(kind: .merged, url: output, byteCount: Int64(bytes))
-            ]), cuts: joined.cuts)
+            ]), cuts: joined.cuts, protected: joined.protected)
             // PhotoLibraryService moves the output on success. Keep the sources
             // if saving failed so there is still a recovery path.
             if captionClip?.url == output || !FileManager.default.fileExists(atPath: output.path(percentEncoded: false)) {
@@ -704,12 +704,12 @@ final class CameraViewModel {
 
     // MARK: - Saving
 
-    private func save(_ result: RecordingResult, cuts: [TimeInterval] = []) async {
+    private func save(_ result: RecordingResult, cuts: [TimeInterval] = [], protected: [QuietSpan] = []) async {
         guard !result.files.isEmpty else { return }
 
         let urls = result.files.map(\.url)
         var failures: [(url: URL, error: RecordingError)] = []
-        if (settingsStore.settings.autoCaptions || UserDefaults.standard.bool(forKey: "product.editor") || UserDefaults.standard.bool(forKey: "social.editor")), !LaunchArgument.isUITesting,
+        if (UserDefaults.standard.bool(forKey: "smart.editor") || settingsStore.settings.autoCaptions || UserDefaults.standard.bool(forKey: "product.editor") || UserDefaults.standard.bool(forKey: "social.editor")), !LaunchArgument.isUITesting,
            let merged = result.files.first(where: { $0.kind == .merged }), !inBackground {
             preparingEditor = true
             defer { preparingEditor = false }
@@ -723,7 +723,7 @@ final class CameraViewModel {
                     file = temp
                 } catch { file = merged.url }
                 engine.stop()
-                captionClip = CaptionClip(url: file, cuts: cuts, transcribe: settingsStore.settings.autoCaptions)
+                captionClip = CaptionClip(url: file, cuts: cuts, transcribe: settingsStore.settings.autoCaptions, protected: protected)
             } catch {
                 failures.append((merged.url, error))
             }
