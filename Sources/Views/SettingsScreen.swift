@@ -26,6 +26,13 @@ struct SettingsScreen: View {
 
         NavigationStack {
             List {
+                Section {
+                    NavigationLink {
+                        PromptSettings()
+                    } label: {
+                        Label("Teleprompter", systemImage: "text.alignleft")
+                    }
+                }
                 videoSection(store: $store)
                 layoutSection(store: $store)
                 cameraSection(store: $store)
@@ -342,6 +349,95 @@ private struct ScreenTransitionSettings: View {
             Text("Screen transitions")
         } footer: {
             Text("Cover the first and last seconds of your screen clip. Short clips use shorter transitions. Set either duration to zero to turn it off.")
+        }
+    }
+}
+
+private struct PromptSettings: View {
+    @AppStorage("prompt.enabled") private var enabled = false
+    @AppStorage("prompt.script") private var script = ""
+    @AppStorage("prompt.speed") private var speed = 26.0
+    @AppStorage("prompt.size") private var size = 23.0
+    @AppStorage("prompt.opacity") private var opacity = 0.68
+    @AppStorage("prompt.library") private var library = Data()
+    @FocusState private var editing: Bool
+    @State private var pending: String?
+
+    private var scripts: [String] {
+        (try? JSONDecoder().decode([String].self, from: library)) ?? []
+    }
+
+    private func store(_ items: [String]) {
+        if let data = try? JSONEncoder().encode(items) { library = data }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Show on camera", isOn: $enabled)
+                TextEditor(text: $script)
+                    .font(.custom("InstrumentSans-Regular", size: 18))
+                    .frame(minHeight: 140).focused($editing)
+                    .accessibilityLabel("Script")
+                Button("Save to library") {
+                    store([script] + scripts)
+                    editing = false
+                    enabled = true
+                }
+                .disabled(script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || scripts.contains(script))
+            } header: {
+                Text("Script")
+            } footer: {
+                Text("Paste or type your script. Your draft stays on this device. Scrolling starts with recording and pauses during screen capture.")
+            }
+            Section("Reading") {
+                Text(script.isEmpty ? "Your script appears here." : script)
+                    .font(.custom("InstrumentSans-SemiBold", fixedSize: size))
+                    .lineLimit(3).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .background(Color.black.opacity(opacity))
+                    .background(Theme.teal).clipShape(RoundedRectangle(cornerRadius: 12))
+                Text("Scroll speed · \(Int(speed)) pt/s")
+                Slider(value: $speed, in: 8...72, step: 1).accessibilityLabel("Scroll speed")
+                Text("Text size · \(Int(size)) pt")
+                Slider(value: $size, in: 16...34, step: 1).accessibilityLabel("Text size")
+                Text("Background opacity · \(Int((opacity * 100).rounded()))%")
+                Slider(value: $opacity, in: 0...1, step: 0.05).accessibilityLabel("Background opacity")
+            }
+            Section("Saved scripts") {
+                if scripts.isEmpty { Text("No saved scripts").foregroundStyle(.secondary) }
+                ForEach(scripts, id: \.self) { item in
+                    Button {
+                        if script.isEmpty || scripts.contains(script) {
+                            script = item
+                            enabled = true
+                        } else { pending = item }
+                    } label: {
+                        HStack {
+                            Text(item).lineLimit(2).multilineTextAlignment(.leading)
+                            Spacer()
+                            if item == script { Image(systemName: "checkmark") }
+                        }
+                    }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) { store(scripts.filter { $0 != item }) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Teleprompter")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if editing { Button("Done") { editing = false } }
+            }
+        }
+        .confirmationDialog("Replace unsaved draft?", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), titleVisibility: .visible, presenting: pending) { item in
+            Button("Replace draft", role: .destructive) { script = item; enabled = true }
+            Button("Cancel", role: .cancel) {}
         }
     }
 }

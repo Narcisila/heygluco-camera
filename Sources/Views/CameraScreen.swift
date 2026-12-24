@@ -20,6 +20,9 @@ struct CameraScreen: View {
     @State private var model: CameraViewModel?
     @State private var isShowingSettings = false
 
+    @State private var reader = PromptPlayback()
+    @AppStorage("prompt.enabled") private var promptEnabled = false
+
     @State private var initialStartup = true
 
     private var waitingForFirstSession: Bool {
@@ -176,6 +179,15 @@ struct CameraScreen: View {
             .overlay(alignment: .bottom) {
                 lensOverlay(for: model, stage: stage, container: proxy.size)
             }
+            .overlay(alignment: .top) {
+                if promptEnabled && model.screenStep == .camera && model.status.phase.isRunning &&
+                    model.captionClip == nil && !isShowingSettings && scenePhase == .active {
+                    CameraPrompt(reader: reader, recording: model.status.recording == .recording,
+                                 compact: proxy.size.height < 440)
+                        .frame(maxWidth: min(460, proxy.size.width * 0.94))
+                        .padding(.top, (proxy.size.height - stage.height) / 2 + 54)
+                }
+            }
         }
     }
 
@@ -327,6 +339,7 @@ struct CameraScreen: View {
                 LayoutPicker(selection: model.layout.layout) { model.select(layout: $0) }
                 Spacer(minLength: 4)
                 RecordButton(isRecording: model.isRecording, isEnabled: model.canToggleRecording) {
+                    if !model.isRecording { reader.restart() }
                     model.toggleRecording()
                 }
                 Spacer(minLength: 4)
@@ -349,6 +362,7 @@ struct CameraScreen: View {
 
 
             RecordButton(isRecording: model.isRecording, isEnabled: model.canToggleRecording) {
+                if !model.isRecording { reader.restart() }
                 model.toggleRecording()
             }
 
@@ -500,5 +514,88 @@ private struct MovableGluco: View {
         result.x = x
         result.y = y
         save(result)
+    }
+}
+
+// Owned by the camera screen so switching to the screen recorder keeps our place.
+@MainActor @Observable
+private final class PromptPlayback {
+    var fraction = 0.0
+    var paused = false
+    func restart() {
+        fraction = 0
+        paused = false
+    }
+}
+
+private struct CameraPrompt: View {
+    let reader: PromptPlayback
+    let recording: Bool
+    let compact: Bool
+    @AppStorage("prompt.script") private var script = ""
+    @AppStorage("prompt.speed") private var speed = 26.0
+    @AppStorage("prompt.size") private var size = 23.0
+    @AppStorage("prompt.opacity") private var opacity = 0.68
+    @State private var height = 0.0
+
+    private var distance: Double { max(0, height - size * 1.35) }
+    private var playing: Bool {
+        recording && !reader.paused && reader.fraction < 1 && distance > 0
+    }
+
+    var body: some View {
+        if !script.isEmpty {
+            VStack(spacing: 0) {
+                Text(script)
+                    .font(.custom("InstrumentSans-SemiBold", fixedSize: size))
+                    .lineSpacing(4)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black, radius: 2, y: 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                    .offset(y: recording ? -distance * reader.fraction : 0)
+                    .frame(height: min(compact ? 84 : 158, size * (compact ? 2.6 : 5.2)), alignment: .top)
+                    .clipped()
+                    .padding(.horizontal, 14).padding(.top, 9)
+                    .allowsHitTesting(false)
+                if recording {
+                    HStack(spacing: 4) {
+                        Button { reader.restart() } label: {
+                            Image(systemName: "backward.end.fill").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Restart script")
+                        Slider(value: Binding(get: { reader.fraction }, set: { reader.fraction = $0 }),
+                               in: 0...1, onEditingChanged: { dragging in
+                            if dragging { reader.paused = true }
+                        })
+                        .tint(Theme.teal).accessibilityLabel("Script position")
+                        Button {
+                            if reader.fraction >= 1 { reader.restart() }
+                            else { reader.paused.toggle() }
+                        } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill")
+                                .frame(width: 44, height: 44)
+                        }.accessibilityLabel(playing ? "Pause script" : "Play script")
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.white)
+                    .shadow(color: .black, radius: 2)
+                } else {
+                    Color.clear.frame(height: 8).allowsHitTesting(false)
+                }
+            }
+            .background(Color.black.opacity(opacity), in: RoundedRectangle(cornerRadius: 16))
+            .onChange(of: script) { _, _ in reader.restart() }
+            .task(id: playing) {
+                guard playing else { return }
+                var last = ProcessInfo.processInfo.systemUptime
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+                    guard !Task.isCancelled, playing else { return }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    reader.fraction = min(1, reader.fraction + min(now - last, 0.12) * speed / distance)
+                    last = now
+                }
+            }
+        }
     }
 }
