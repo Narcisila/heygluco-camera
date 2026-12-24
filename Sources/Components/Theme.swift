@@ -11,12 +11,14 @@ enum Theme {
 
     /// The recording red. Uses the brand coral so it reads as "recording"
     /// rather than "error".
-    static let recordRed = Color(red: 1.0, green: 0.380, blue: 0.239)
+    static let recordRed = Color(red: 1, green: 97.0 / 255, blue: 61.0 / 255)
+    static let teal = Color("GlucoTeal")
+    static let cream = Color("LaunchCream")
 
     /// Text and glyphs over live video.
-    static let onVideo = Color.white
+    static let onVideo = cream
 
-    static let onVideoSecondary = Color.white.opacity(0.72)
+    static let onVideoSecondary = cream.opacity(0.85)
 
     // MARK: Metrics
 
@@ -53,7 +55,7 @@ struct CameraControlButtonStyle: ButtonStyle {
             .frame(width: size, height: size)
             .background {
                 Circle()
-                    .fill(isActive ? AnyShapeStyle(Color.white) : AnyShapeStyle(.ultraThinMaterial))
+                    .fill(isActive ? AnyShapeStyle(Theme.teal) : AnyShapeStyle(.ultraThinMaterial))
             }
             .overlay {
                 Circle().strokeBorder(Color.white.opacity(isActive ? 0 : 0.14), lineWidth: 0.5)
@@ -73,7 +75,7 @@ struct ProminentActionButtonStyle: ButtonStyle {
             .foregroundStyle(Color.black)
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.recordRed, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .opacity(configuration.isPressed ? 0.82 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(Theme.interactive, value: configuration.isPressed)

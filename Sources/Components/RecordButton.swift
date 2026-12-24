@@ -27,7 +27,7 @@ struct RecordButton: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .strokeBorder(Color.white, lineWidth: 4)
+                    .strokeBorder(Theme.cream, lineWidth: 4)
                     .frame(width: Theme.recordButtonSize, height: Theme.recordButtonSize)
 
                 RoundedRectangle(cornerRadius: innerCornerRadius, style: .continuous)

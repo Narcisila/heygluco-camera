@@ -20,6 +20,13 @@ struct CameraScreen: View {
     @State private var model: CameraViewModel?
     @State private var isShowingSettings = false
 
+    @State private var initialStartup = true
+
+    private var waitingForFirstSession: Bool {
+        guard let model else { return true }
+        return model.status.phase == .idle || model.status.phase == .configuring
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -30,9 +37,22 @@ struct CameraScreen: View {
                 if model.screenStep != .camera {
                     screenPanel(model)
                 }
-            } else {
-                ProgressView().tint(.white)
             }
+
+            // Match the native launch screen while capture initializes.
+            // Never cover subsequent session changes or screen recording.
+            if initialStartup && waitingForFirstSession && !LaunchArgument.isUITesting {
+                ZStack {
+                    Theme.cream
+                    Image("LaunchGluco").resizable().scaledToFit()
+                        .frame(maxWidth: 216, maxHeight: 250)
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: waitingForFirstSession, initial: true) { _, waiting in
+            if !waiting { initialStartup = false }
         }
         .task {
             if model == nil {
@@ -73,9 +93,9 @@ struct CameraScreen: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 16) {
                 if model.screenStep == .ready {
-                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle).foregroundStyle(.orange)
+                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle).foregroundStyle(Theme.teal)
                 } else {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Theme.teal)
                 }
                 Text(model.screenStep.message).font(.headline).multilineTextAlignment(.center)
                 if model.screenStep == .ready {
@@ -94,8 +114,8 @@ struct CameraScreen: View {
                 Text("Screen").font(.system(size: 11, weight: .bold))
             }
             .frame(width: 56, height: 44)
-            .foregroundStyle(.white)
-            .background(Color(red: 1, green: 0.38, blue: 0.24).opacity(0.35), in: Capsule())
+            .foregroundStyle(Color.black)
+            .background(Theme.teal, in: Capsule())
         }
         .accessibilityLabel("Record screen")
         .accessibilityIdentifier("screenButton")

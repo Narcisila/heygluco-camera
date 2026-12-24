@@ -34,7 +34,7 @@ struct PiPWindow<Content: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(isDragging ? 0.85 : 0.35), lineWidth: 1)
+                    .strokeBorder(isDragging ? Theme.teal : Theme.cream.opacity(0.65), lineWidth: 1)
             }
             .shadow(color: .black.opacity(0.45), radius: isDragging ? 22 : 12, y: isDragging ? 10 : 5)
             .scaleEffect(isDragging ? 1.04 : 1)

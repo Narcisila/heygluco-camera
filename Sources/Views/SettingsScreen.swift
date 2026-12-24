@@ -33,7 +33,7 @@ struct SettingsScreen: View {
                     HStack(spacing: 12) {
                         Image("HeyMark").resizable().scaledToFit().frame(width: 38, height: 38)
                             .accessibilityHidden(true)
-                        Text("HeyGluco Camera").font(.headline)
+                        Text("HeyGluco Camera").font(.headline).foregroundStyle(Theme.cream)
                         Spacer()
                         Image("Gluco").resizable().scaledToFit().frame(height: 58)
                             .accessibilityHidden(true)
@@ -50,6 +50,7 @@ struct SettingsScreen: View {
                 }
                 aboutSection
             }
+            .tint(Theme.teal)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
