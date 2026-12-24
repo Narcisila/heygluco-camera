@@ -252,6 +252,7 @@ final class CameraViewModel {
         do {
             let duration = try await TakeExporter.join(pieces, screen: demo, gluco: layout.showsGluco, animated: layout.animatesGluco,
                                                        placement: layout.glucoPlacement,
+                                                       coverSeconds: settingsStore.settings.returnCoverSeconds,
                                                        destination: output)
             let bytes = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard bytes > 0 else { throw CocoaError(.fileWriteUnknown) }

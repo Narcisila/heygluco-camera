@@ -53,6 +53,9 @@ struct SettingsScreen: View {
                     Text("Drag Gluco on the camera preview before recording. The same placement applies to screen recordings. Original camera streams stay clean.")
                 }
                 recordingSection(store: $store)
+                if #available(iOS 27.0, *) {
+                    ReturnCoverSettings(seconds: $store.settings.returnCoverSeconds)
+                }
                 behaviourSection(store: $store)
                 if let negotiated {
                     captureStatusSection(negotiated)
@@ -309,5 +312,22 @@ private struct GlucoControls: View {
                 .accessibilityIdentifier("settings.resetGluco")
         }
         .padding(.vertical, 6)
+    }
+}
+
+private struct ReturnCoverSettings: View {
+    @Binding var seconds: Double
+
+    var body: some View {
+        Section {
+            Stepper(value: $seconds, in: 0...4, step: 0.1) {
+                LabeledContent("Cover last", value: seconds < 0.05 ? "Off" : String(format: "%.1f s", seconds))
+            }
+            .accessibilityIdentifier("settings.returnCover")
+        } header: {
+            Text("Screen to camera")
+        } footer: {
+            Text("A HeyGluco transition covers the end of the screen clip in the saved video. Your voice keeps playing. Set to zero to turn it off.")
+        }
     }
 }

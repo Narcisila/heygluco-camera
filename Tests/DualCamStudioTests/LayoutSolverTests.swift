@@ -319,3 +319,19 @@ struct GlucoPlacementTests {
         #expect(saved.initialLayoutConfiguration.glucoPlacement == s.glucoPlacement)
     }
 }
+
+@Suite("Screen return")
+struct ScreenReturnTests {
+    @Test func normalReturn() throws {
+        let t = try #require(ReturnCover(screenStart: 3, screenLength: 10, cameraLength: 5, seconds: 1.8))
+        #expect(abs(t.begin + t.enter - 11.2) < 0.0001)
+        #expect(abs(t.begin + t.duration - 13.32) < 0.0001)
+    }
+    @Test func shortAndDisabled() throws {
+        #expect(ReturnCover(screenStart: 1, screenLength: 10, cameraLength: 2, seconds: 0) == nil)
+        #expect(ReturnCover(screenStart: 1, screenLength: 3, cameraLength: 0, seconds: 2) == nil)
+        let t = try #require(ReturnCover(screenStart: 1, screenLength: 1, cameraLength: 0.3, seconds: 4))
+        #expect(t.begin >= 1.29)
+        #expect(t.begin + t.duration < 2.3)
+    }
+}

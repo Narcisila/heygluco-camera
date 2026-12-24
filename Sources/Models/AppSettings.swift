@@ -71,6 +71,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var showsGluco = false
     var animatesGluco = false
     var glucoPlacement = GlucoPlacement()
+    var returnCoverSeconds: Double = 1.8
 
     var keepScreenAwakeWhileRecording: Bool
     var hapticsEnabled: Bool
@@ -153,5 +154,6 @@ extension AppSettings {
         showsGluco = value(.showsGluco, false)
         animatesGluco = value(.animatesGluco, false)
         glucoPlacement = value(.glucoPlacement, GlucoPlacement()).bounded
+        returnCoverSeconds = min(4, max(0, value(.returnCoverSeconds, 1.8)))
     }
 }
