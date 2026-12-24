@@ -12,7 +12,7 @@ struct AppSettingsTests {
         settings.quality = .uhd4K
         settings.frameRate = .fps60
         settings.codec = .h264
-        settings.defaultLayout = .horizontalSplit
+        settings.defaultLayout = .rearFullscreen
         settings.showsGluco = true
         settings.saveIndividualStreams = true
         settings.mirrorFrontCamera = false
@@ -27,16 +27,16 @@ struct AppSettingsTests {
         #expect(decoded == settings)
     }
 
-    @Test("A blob missing newer fields keeps the ones it does have")
-    func toleratesMissingFields() throws {
+    @Test("Removed layouts fall back to Solo and preserve preferences", arguments: ["verticalSplit", "horizontalSplit"])
+    func toleratesMissingFields(removedLayout: String) throws {
         // What a build that predated the codec and frame-rate settings wrote.
         let legacy = """
-        {"quality":"uhd4K","defaultLayout":"verticalSplit","hapticsEnabled":false}
+        {"quality":"uhd4K","defaultLayout":"\(removedLayout)","hapticsEnabled":false}
         """
         let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
 
         #expect(decoded.quality == .uhd4K)
-        #expect(decoded.defaultLayout == .verticalSplit)
+        #expect(decoded.defaultLayout == .solo)
         #expect(decoded.hapticsEnabled == false)
         // Absent fields fall back rather than throwing the whole blob away.
         #expect(decoded.frameRate == AppSettings.default.frameRate)
@@ -68,13 +68,13 @@ struct AppSettingsTests {
     @Test("The initial layout is built from the stored defaults")
     func initialLayoutConfiguration() {
         var settings = AppSettings.default
-        settings.defaultLayout = .verticalSplit
+        settings.defaultLayout = .solo
         settings.defaultDominantCamera = .front
         settings.pipPlacement = PiPPlacement(size: .small)
 
         let configuration = settings.initialLayoutConfiguration
-        #expect(configuration.layout == .verticalSplit)
-        #expect(configuration.splitPrimary == .front)
+        #expect(configuration.layout == .solo)
+        #expect(configuration.soloSource == .front)
         #expect(configuration.pip.size == .small)
         #expect(configuration.dominantSource == .front)
     }

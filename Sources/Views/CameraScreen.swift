@@ -26,6 +26,10 @@ struct CameraScreen: View {
 
             if let model {
                 content(for: model)
+                    .disabled(model.screenStep != .camera)
+                if model.screenStep != .camera {
+                    screenPanel(model)
+                }
             } else {
                 ProgressView().tint(.white)
             }
@@ -35,6 +39,9 @@ struct CameraScreen: View {
                 model = CameraViewModel(appEnvironment: appEnvironment, orientation: orientation)
             }
             model?.startIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            model?.willReturn()
         }
         .onChange(of: scenePhase) { _, phase in
             // Only `.background` tears the session down. `.inactive` fires for
@@ -59,6 +66,39 @@ struct CameraScreen: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cameraScreen")
+    }
+
+    private func screenPanel(_ model: CameraViewModel) -> some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 16) {
+                if model.screenStep == .ready {
+                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle).foregroundStyle(.orange)
+                } else {
+                    ProgressView().tint(.white)
+                }
+                Text(model.screenStep.message).font(.headline).multilineTextAlignment(.center)
+                if model.screenStep == .ready {
+                    Text("The entire screen, including notifications, can be recorded.")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Back to camera") { model.endScreen() }.buttonStyle(.bordered)
+                }
+            }.foregroundStyle(.white).padding(24)
+        }
+    }
+
+    private func screenButton(_ model: CameraViewModel) -> some View {
+        Button { model.chooseScreen() } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "iphone").font(.system(size: 18, weight: .semibold))
+                Text("Screen").font(.system(size: 11, weight: .bold))
+            }
+            .frame(width: 56, height: 44)
+            .foregroundStyle(.white)
+            .background(Color(red: 1, green: 0.38, blue: 0.24).opacity(0.35), in: Capsule())
+        }
+        .accessibilityLabel("Record screen")
+        .accessibilityIdentifier("screenButton")
     }
 
     // MARK: - Layout
@@ -251,8 +291,12 @@ struct CameraScreen: View {
     private func controlBar(for model: CameraViewModel) -> some View {
         VStack(spacing: 16) {
             HStack(spacing: Theme.controlSpacing) {
-                Image("HeyMark").resizable().scaledToFit()
-                    .frame(width: 32, height: 32).accessibilityHidden(true)
+                if model.offersScreen {
+                    screenButton(model)
+                } else {
+                    Image("HeyMark").resizable().scaledToFit()
+                        .frame(width: 32, height: 32).accessibilityHidden(true)
+                }
                 utilityButtons(for: model)
             }
 
@@ -273,7 +317,8 @@ struct CameraScreen: View {
     }
 
     private func controlColumn(for model: CameraViewModel) -> some View {
-        VStack(spacing: 14) {
+        VStack(spacing: model.offersScreen ? 6 : 14) {
+            if model.offersScreen { screenButton(model) }
             VStack(spacing: 4) {
                 HStack(spacing: 6) { settingsAndTorch(for: model) }
                 HStack(spacing: 6) { mirrorAndExposure(for: model) }
@@ -319,6 +364,7 @@ struct CameraScreen: View {
         .buttonStyle(CameraControlButtonStyle(size: 42))
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("settingsButton")
+        .disabled(model.isRecording)
 
         Button { model.toggleTorch() } label: {
             Image(systemName: model.status.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")

@@ -137,7 +137,15 @@ final class CaptureEngine: NSObject, CaptureEngineProtocol, @unchecked Sendable 
             }
 
             if isConfigured {
-                if !session.isRunning { session.startRunning() }
+                if !session.isRunning {
+                    do { try audioSessionController.activate() }
+                    catch { fail(with: error); return }
+                    session.startRunning()
+                    guard session.isRunning else {
+                        fail(with: .runtimeError("Could not resume camera."))
+                        return
+                    }
+                }
                 mutateStatus { $0.phase = .running }
                 return
             }
@@ -165,6 +173,16 @@ final class CaptureEngine: NSObject, CaptureEngineProtocol, @unchecked Sendable 
                 fail(with: error)
             } catch {
                 fail(with: .configurationFailed(error.localizedDescription))
+            }
+        }
+    }
+
+    func pauseForScreen() async {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async { [self] in
+                if session.isRunning { session.stopRunning() }
+                mutateStatus { $0.phase = .idle }
+                continuation.resume()
             }
         }
     }

@@ -108,7 +108,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var initialLayoutConfiguration: LayoutConfiguration {
         var result = LayoutConfiguration(
             layout: defaultLayout,
-            splitPrimary: defaultDominantCamera,
+            soloSource: defaultDominantCamera,
             pip: pipPlacement
         )
         result.showsGluco = showsGluco

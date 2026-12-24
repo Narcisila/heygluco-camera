@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Testing
 
@@ -127,42 +128,6 @@ struct LayoutSolverTests {
         #expect(square.width == square.height)
     }
 
-    // MARK: - Splits
-
-    @Test("Vertical split stacks the halves, primary on top")
-    func verticalSplit() {
-        let solution = LayoutSolver.solve(
-            LayoutConfiguration(layout: .verticalSplit, splitPrimary: .rear),
-            containerAspect: portraitAspect
-        )
-        #expect(solution.placement(for: .rear)?.frame == CGRect(x: 0, y: 0, width: 1, height: 0.5))
-        #expect(solution.placement(for: .front)?.frame == CGRect(x: 0, y: 0.5, width: 1, height: 0.5))
-        #expect(solution.placements.allSatisfy { !$0.isPictureInPicture })
-    }
-
-    @Test("Horizontal split sits the halves side by side, primary leading")
-    func horizontalSplit() {
-        let solution = LayoutSolver.solve(
-            LayoutConfiguration(layout: .horizontalSplit, splitPrimary: .front),
-            containerAspect: landscapeAspect
-        )
-        #expect(solution.placement(for: .front)?.frame == CGRect(x: 0, y: 0, width: 0.5, height: 1))
-        #expect(solution.placement(for: .rear)?.frame == CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
-    }
-
-    @Test("Split halves together cover the whole frame with no gap or overlap", arguments: [
-        VideoLayout.verticalSplit, .horizontalSplit,
-    ])
-    func splitsTileExactly(layout: VideoLayout) {
-        let solution = LayoutSolver.solve(
-            LayoutConfiguration(layout: layout),
-            containerAspect: portraitAspect
-        )
-        let area = solution.placements.reduce(0) { $0 + $1.frame.width * $1.frame.height }
-        #expect(abs(area - 1) < 0.0001)
-        #expect(!solution.placements[0].frame.intersects(solution.placements[1].frame))
-    }
-
     @Test("Solo fills the output and follows repeated camera swaps")
     func soloCapture() {
         for aspect in [portraitAspect, landscapeAspect] {
@@ -183,7 +148,7 @@ struct LayoutSolverTests {
 
     @Test("Swapping exchanges the two cameras in every layout", arguments: VideoLayout.allCases)
     func swappingExchangesSources(layout: VideoLayout) {
-        var configuration = LayoutConfiguration(layout: layout, splitPrimary: .rear)
+        var configuration = LayoutConfiguration(layout: layout, soloSource: .rear)
         let before = LayoutSolver.solve(configuration, containerAspect: portraitAspect)
 
         configuration.swapSources()
@@ -208,7 +173,7 @@ struct LayoutSolverTests {
         #expect(LayoutConfiguration(layout: .frontFullscreen).dominantSource == .front)
         #expect(LayoutConfiguration(layout: .rearFullscreen).dominantSource == .rear)
         #expect(
-            LayoutConfiguration(layout: .verticalSplit, splitPrimary: .front).dominantSource == .front
+            LayoutConfiguration(layout: .solo, soloSource: .front).dominantSource == .front
         )
     }
 
@@ -235,13 +200,13 @@ struct LayoutSolverTests {
     @Test("Normalized frames project into points correctly")
     func projection() {
         let solution = LayoutSolver.solve(
-            LayoutConfiguration(layout: .verticalSplit, splitPrimary: .rear),
+            LayoutConfiguration(layout: .solo, soloSource: .rear),
             containerAspect: portraitAspect
         )
         let size = CGSize(width: 1080, height: 1920)
 
-        #expect(solution.placement(for: .rear)?.rect(in: size) == CGRect(x: 0, y: 0, width: 1080, height: 960))
-        #expect(solution.placement(for: .front)?.rect(in: size) == CGRect(x: 0, y: 960, width: 1080, height: 960))
+        #expect(solution.placement(for: .rear)?.rect(in: size) == CGRect(x: 0, y: 0, width: 1080, height: 1920))
+        #expect(solution.placement(for: .front) == nil)
     }
 
     @Test("Corner radius scales with the window, not the container")
@@ -260,5 +225,39 @@ struct LayoutSolverTests {
 
         // Full-bleed placements are square-cornered.
         #expect(solution.base.cornerRadius(in: size) == 0)
+    }
+}
+
+@Suite("Screen recording")
+struct ScreenGeometryTests {
+    @Test("Reject picker frames, queued frames and frames after return")
+    func screenGate() {
+        var gate = ScreenGate()
+        let cut = CMTime(value: 100, timescale: 30)
+        #expect(!gate.accepts(cut))
+        gate.start(at: cut)
+        #expect(!gate.accepts(.invalid))
+        #expect(!gate.accepts(CMTime(value: 99, timescale: 30)))
+        #expect(gate.accepts(cut))
+        #expect(gate.accepts(CMTime(value: 101, timescale: 30)))
+        gate.stop()
+        #expect(!gate.accepts(CMTime(value: 102, timescale: 30)))
+    }
+
+    @Test("The screen fits inside the camera frame without cropping")
+    func fitScreen() {
+        for size in [CGSize(width: 1179, height: 2556), CGSize(width: 2556, height: 1179)] {
+            for canvas in [CGSize(width: 1080, height: 1920), CGSize(width: 1920, height: 1080)] {
+                for rotation in [CGAffineTransform.identity, CGAffineTransform(rotationAngle: .pi / 2)] {
+                    let transform = TakeGeometry.fit(size, transform: rotation, into: canvas)
+                    let box = CGRect(origin: .zero, size: size).applying(transform)
+                    #expect(abs(box.midX - canvas.width / 2) < 0.001)
+                    #expect(abs(box.midY - canvas.height / 2) < 0.001)
+                    #expect(box.width <= canvas.width + 0.001)
+                    #expect(box.height <= canvas.height + 0.001)
+                    #expect(abs(box.width - canvas.width) < 0.001 || abs(box.height - canvas.height) < 0.001)
+                }
+            }
+        }
     }
 }

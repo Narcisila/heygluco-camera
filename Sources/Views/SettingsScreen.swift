@@ -124,7 +124,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Layout")
         } footer: {
-            Text("Solo shows one camera. Tap the camera swap button to switch while recording. Default Camera applies to Solo and split layouts at launch.")
+            Text("Solo shows one camera. Tap the camera swap button to switch while recording. Default Camera applies to Solo at launch.")
         }
     }
 

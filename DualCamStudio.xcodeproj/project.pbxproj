@@ -18,6 +18,8 @@
 		AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000002 /* ThirdPartyNotices.txt */; };
 		131CE918BE405B1E4F5FBF17 /* CapturePlanLadder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AC548172EEA5C51082B6FA /* CapturePlanLadder.swift */; };
 		13E0E00F04992545F0BC6754 /* RecordingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */; };
+		BB1000000000000000000000 /* ScreenSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2000000000000000000000 /* ScreenSession.swift */; };
+		BB1000000000000000000001 /* TakeExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2000000000000000000001 /* TakeExporter.swift */; };
 		1A1C4295987E4002E0B53F46 /* FormatDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6347AE4026793EDD3247DB66 /* FormatDescriptor.swift */; };
 		1AA4AB5227373944A3FCD137 /* LayoutPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006B7291FC7BD91DD8E35CE9 /* LayoutPicker.swift */; };
 		1D024EA273D72622EECB730A /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 642279478824E26F92E75FFC /* AppEnvironment.swift */; };
@@ -108,6 +110,8 @@
 		4EC351AC05E02C2595E143A3 /* MockCaptureEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockCaptureEngine.swift; sourceTree = "<group>"; };
 		52BFA3A27D75226F175F40DD /* PhotoLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryService.swift; sourceTree = "<group>"; };
 		58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingCoordinator.swift; sourceTree = "<group>"; };
+		BB2000000000000000000000 /* ScreenSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSession.swift; sourceTree = "<group>"; };
+		BB2000000000000000000001 /* TakeExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakeExporter.swift; sourceTree = "<group>"; };
 		5B74D47A2A9D7CD2CD6B0F15 /* PermissionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionService.swift; sourceTree = "<group>"; };
 		6347AE4026793EDD3247DB66 /* FormatDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatDescriptor.swift; sourceTree = "<group>"; };
 		642279478824E26F92E75FFC /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
@@ -321,6 +325,8 @@
 				229EF7BD93E1DAF6A4E5D12B /* AudioWriterSettings.swift */,
 				4E970D4B206034749087CA27 /* FrameCompositor.swift */,
 				58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */,
+				BB2000000000000000000000 /* ScreenSession.swift */,
+				BB2000000000000000000001 /* TakeExporter.swift */,
 				69D8E72F050AC0349C34F654 /* RecordingPlan.swift */,
 			);
 			path = Recording;
@@ -534,6 +540,8 @@
 				A4EB97300E1CDBBD32E6DDAA /* PiPWindow.swift in Sources */,
 				A4546837AE834C6146038331 /* RecordButton.swift in Sources */,
 				13E0E00F04992545F0BC6754 /* RecordingCoordinator.swift in Sources */,
+				BB1000000000000000000000 /* ScreenSession.swift in Sources */,
+				BB1000000000000000000001 /* TakeExporter.swift in Sources */,
 				D74FAEB4BFA64938B6B3E7CC /* RecordingFileStore.swift in Sources */,
 				0F2274D7685482AF5F687F47 /* RecordingHUD.swift in Sources */,
 				96C7B0243861D944534CF993 /* RecordingPlan.swift in Sources */,
@@ -667,7 +675,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_LDFLAGS = "$(inherited)";
 				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;
@@ -810,7 +818,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_LDFLAGS = "$(inherited)";
 				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;

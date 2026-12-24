@@ -84,6 +84,192 @@ final class CameraViewModel {
     @ObservationIgnored private var watchdogTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
+    private(set) var screenStep: ScreenStep = .camera
+    private var screen: (any ScreenControl)?
+    private var intro: RecordingResult?
+    private var demo: URL?
+    private var inBackground = false
+    private var screenID = UUID()
+    private var pendingNotice: String?
+    @ObservationIgnored private var screenWatch: Task<Void, Never>?
+
+    var offersScreen: Bool {
+        if #available(iOS 27.0, *) {
+            return screenStep == .camera && intro == nil && status.recording == .recording
+                && status.phase.isRunning
+        }
+        return false
+    }
+
+    func chooseScreen() {
+        guard #available(iOS 27.0, *), offersScreen, !LaunchArgument.isUITesting else { return }
+        guard !settingsStore.settings.saveIndividualStreams else {
+            showToast(kind: .info, title: "Screen requires a single clip",
+                      detail: "Turn off Save Original Streams before recording.")
+            return
+        }
+        guard appEnvironment.storage.hasRoomToRecord else {
+            showToast(kind: .warning, title: "Not enough storage for Screen", detail: nil)
+            return
+        }
+        guard status.recordedDuration >= 1 else {
+            showToast(kind: .info, title: "Record one second first", detail: nil)
+            return
+        }
+        let id = UUID()
+        screenID = id
+        let url = appEnvironment.fileStore.directory.appending(path: "Screen-\(id).mov")
+        screen = ScreenSession(url: url, selected: { [weak self] in
+            guard let self, screenID == id, screenStep == .choosing, !inBackground else { return }
+            screenStep = .closingCamera
+            stopRecording()
+        }, ended: { [weak self] reason in
+            guard let self, screenID == id else { return }
+            endScreen(reason)
+        })
+        screenStep = .choosing
+        screen?.present()
+    }
+
+    private func prepareScreen(_ result: RecordingResult) async {
+        guard let screen, let engine = engine as? CaptureEngine,
+              result.files.count == 1, result.files.first?.kind == .merged else {
+            resetPicker()
+            await save(result)
+            return
+        }
+        intro = result
+        screenStep = .preparing
+        await engine.pauseForScreen()
+        guard screenStep == .preparing else { return }
+        guard !inBackground else { endScreen("Wait for the swipe prompt before leaving."); return }
+        do {
+            try await screen.prepare()
+            guard screenStep == .preparing else { return }
+            screenStep = .ready
+            appEnvironment.setIdleTimerDisabled(true)
+            screenWatch = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self, !Task.isCancelled else { return }
+                    appEnvironment.storage.refresh()
+                    if appEnvironment.storage.isCriticallyLow || appEnvironment.conditions.mustStopRecording {
+                        endScreen("Screen capture stopped for storage or temperature.")
+                        return
+                    }
+                }
+            }
+        } catch {
+            if screenStep == .preparing { endScreen(error.localizedDescription) }
+        }
+    }
+
+    private func resetPicker() {
+        let previous = screen
+        screen = nil
+        screenID = UUID()
+        screenStep = .camera
+        Task { _ = await previous?.finish() }
+    }
+
+    func endScreen(_ reason: String? = nil) {
+        if screenStep == .choosing {
+            resetPicker()
+            if let reason { showToast(kind: .warning, title: "Screen", detail: reason) }
+            return
+        }
+        guard [.preparing, .ready, .capturing].contains(screenStep), let screen else { return }
+        let expected = screenStep == .capturing
+        screenWatch?.cancel()
+        screen.seal()
+        screenStep = .closingScreen
+        screenID = UUID()
+        self.screen = nil
+        Task {
+            demo = await screen.finish()
+            appEnvironment.setIdleTimerDisabled(false)
+            pendingNotice = reason
+            if expected && demo == nil { pendingNotice = "No usable screen frames. Camera footage retained." }
+            if let demo {
+                let audio = try? await AVURLAsset(url: demo).loadTracks(withMediaType: .audio)
+                if audio?.isEmpty != false { pendingNotice = "No microphone track in screen clip." }
+            }
+            screenStep = .returning
+            if !inBackground { resumeAfterScreen() }
+            else { engine.stop() }
+        }
+    }
+
+    func willReturn() {
+        if screenStep == .capturing { endScreen() }
+    }
+
+    private func resumeAfterScreen() {
+        guard screenStep == .returning, !inBackground else { return }
+        // Keep the overlay until the real capture session is running again.
+        screenStep = .restarting
+        restartCamera()
+        Task {
+            for _ in 0..<100 {
+                guard screenStep == .restarting else { return }
+                if inBackground || appEnvironment.conditions.mustStopRecording { break }
+                if status.phase.isRunning && engine.currentStatus.phase.isRunning && status.recording == .idle {
+                    appEnvironment.storage.refresh()
+                    guard appEnvironment.storage.hasRoomToRecord else { break }
+                    screenStep = .camera
+                    startRecording()
+                    if let pendingNotice {
+                        showToast(kind: .warning, title: "Screen", detail: pendingNotice)
+                    }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard screenStep == .restarting else { return }
+            await finishTake(nil)
+        }
+    }
+
+    private func finishTake(_ outro: RecordingResult?) async {
+        guard let intro, screenStep != .exporting else { return }
+        screenStep = .exporting
+        stopWatchdog()
+        appEnvironment.setIdleTimerDisabled(true)
+        defer {
+            self.intro = nil
+            demo = nil
+            pendingNotice = nil
+            screenStep = .camera
+            appEnvironment.setIdleTimerDisabled(false)
+        }
+        let store = appEnvironment.fileStore
+        let pieces = intro.files.map(\.url) + [demo].compactMap { $0 } + (outro?.files.map(\.url) ?? [])
+        guard pieces.count > 1, #available(iOS 27.0, *) else {
+            await save(intro)
+            return
+        }
+        let output = store.directory.appending(path: "HeyGluco-\(UUID()).mov")
+        do {
+            let duration = try await TakeExporter.join(pieces, screen: demo, gluco: layout.showsGluco,
+                                                       destination: output)
+            let bytes = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard bytes > 0 else { throw CocoaError(.fileWriteUnknown) }
+            await save(RecordingResult(startedAt: intro.startedAt, duration: duration, files: [
+                RecordedFile(kind: .merged, url: output, byteCount: Int64(bytes))
+            ]))
+            // PhotoLibraryService moves the output on success. Keep the sources
+            // if saving failed so there is still a recovery path.
+            if !FileManager.default.fileExists(atPath: output.path(percentEncoded: false)) {
+                for part in pieces { store.removeIfPresent(part) }
+            }
+        } catch {
+            store.removeIfPresent(output)
+            let failed = await appEnvironment.photoLibrary.save(videosAt: pieces)
+            showToast(kind: .warning, title: "Could not combine clips",
+                      detail: failed.isEmpty ? "Separate clips saved to Photos." : "Check Photos and Documents/Recordings.")
+        }
+    }
+
     // MARK: - Init
 
     init(
@@ -150,6 +336,17 @@ final class CameraViewModel {
     /// capture session on backgrounding regardless, so the choice is between a
     /// saved file and a lost one.
     func handleBackgrounding() {
+        inBackground = true
+        switch screenStep {
+        case .ready:
+            screenStep = .capturing
+            screen?.begin()
+            return
+        case .choosing: resetPicker()
+        case .preparing: endScreen("Screen capture cancelled before it was ready."); return
+        case .closingCamera, .capturing, .closingScreen, .returning: return
+        case .restarting, .exporting, .camera: break
+        }
         if status.recording.isActive {
             stopRecording()
         }
@@ -158,6 +355,14 @@ final class CameraViewModel {
     }
 
     func handleForegrounding() {
+        inBackground = false
+        if screenStep == .capturing { endScreen(); return }
+        if screenStep == .returning { resumeAfterScreen(); return }
+        guard screenStep == .camera || screenStep == .exporting else { return }
+        restartCamera()
+    }
+
+    private func restartCamera() {
         appEnvironment.storage.refresh()
         engine.setRotation(angle: orientation.videoRotationAngle)
         engine.start(
@@ -183,7 +388,7 @@ final class CameraViewModel {
     var isRecording: Bool { status.recording.isActive }
 
     var canToggleRecording: Bool {
-        status.phase.isRunning && !status.recording.isTransitioning
+        screenStep == .camera && status.phase.isRunning && !status.recording.isTransitioning
     }
 
     var formattedDuration: String {
@@ -340,7 +545,7 @@ final class CameraViewModel {
         guard layout.layout != newLayout else { return }
         appEnvironment.haptics.selectionChanged()
         var updated = layout
-        if newLayout == .solo { updated.splitPrimary = layout.dominantSource }
+        if newLayout == .solo { updated.soloSource = layout.dominantSource }
         updated.layout = newLayout
         layout = updated
     }
@@ -451,14 +656,25 @@ final class CameraViewModel {
             break
 
         case .recordingFinished(let result):
-            await save(result)
+            if screenStep == .closingCamera {
+                await prepareScreen(result)
+            } else if intro != nil {
+                await finishTake(result)
+            } else {
+                if screenStep == .choosing { resetPicker() }
+                await save(result)
+            }
 
         case .recordingFailed(let error):
+            if screenStep == .closingCamera || screenStep == .choosing { resetPicker() }
+            if intro != nil { await finishTake(nil) }
             appEnvironment.haptics.failure()
             appEnvironment.setIdleTimerDisabled(false)
             present(error)
 
         case .captureFailed(let error):
+            if screenStep == .closingCamera || screenStep == .choosing { resetPicker() }
+            if intro != nil && (screenStep == .camera || screenStep == .restarting) { await finishTake(nil) }
             appEnvironment.haptics.failure()
             present(error)
 

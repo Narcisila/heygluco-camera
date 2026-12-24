@@ -2,7 +2,7 @@ import Foundation
 
 /// Which of the (up to three) files a recording produces.
 enum RecordingChannelKind: String, CaseIterable, Sendable {
-    /// The composed picture-in-picture or split video — the one the user thinks
+    /// The composed Solo or picture-in-picture video — the one the user thinks
     /// of as "the recording".
     case merged
     /// Untouched front camera stream.
