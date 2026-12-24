@@ -186,12 +186,12 @@ struct CaptionEditor: View {
         work = Task { @MainActor in
             defer { work = nil }
             do {
-                let output = try await RomanianCaptions.transcribe(clip.url, duration: duration, local: localOnly, hints: hints) { i, total in
+                let output = try await RomanianCaptions.transcribe(clip.url, duration: duration, cuts: clip.cuts, local: localOnly, hints: hints) { i, total in
                     progress = "Transcribing \(i) / \(total)…"
                 }
                 try Task.checkCancellation()
-                cues = output
-                status = "Check names, numbers and units. The original is in Photos."
+                cues = output.cues
+                status = output.summary
                 preview(from: 0, play: false)
             } catch {
                 status = Task.isCancelled ? "Transcription cancelled." : error.localizedDescription

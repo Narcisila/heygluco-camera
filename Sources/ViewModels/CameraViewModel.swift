@@ -252,16 +252,16 @@ final class CameraViewModel {
         }
         let output = store.directory.appending(path: "HeyGluco-\(UUID()).mov")
         do {
-            let duration = try await TakeExporter.join(pieces, screen: demo, gluco: layout.showsGluco, animated: layout.animatesGluco,
+            let joined = try await TakeExporter.join(pieces, screen: demo, gluco: layout.showsGluco, animated: layout.animatesGluco,
                                                        placement: layout.glucoPlacement,
                                                        entrySeconds: settingsStore.settings.entryCoverSeconds,
                                                        coverSeconds: settingsStore.settings.returnCoverSeconds,
                                                        destination: output)
             let bytes = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard bytes > 0 else { throw CocoaError(.fileWriteUnknown) }
-            await save(RecordingResult(startedAt: intro.startedAt, duration: duration, files: [
+            await save(RecordingResult(startedAt: intro.startedAt, duration: joined.duration, files: [
                 RecordedFile(kind: .merged, url: output, byteCount: Int64(bytes))
-            ]))
+            ]), cuts: joined.cuts)
             // PhotoLibraryService moves the output on success. Keep the sources
             // if saving failed so there is still a recovery path.
             if captionClip?.url == output || !FileManager.default.fileExists(atPath: output.path(percentEncoded: false)) {
@@ -704,7 +704,7 @@ final class CameraViewModel {
 
     // MARK: - Saving
 
-    private func save(_ result: RecordingResult) async {
+    private func save(_ result: RecordingResult, cuts: [TimeInterval] = []) async {
         guard !result.files.isEmpty else { return }
 
         let urls = result.files.map(\.url)
@@ -723,7 +723,7 @@ final class CameraViewModel {
                     file = temp
                 } catch { file = merged.url }
                 engine.stop()
-                captionClip = CaptionClip(url: file)
+                captionClip = CaptionClip(url: file, cuts: cuts)
             } catch {
                 failures.append((merged.url, error))
             }

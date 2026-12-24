@@ -54,13 +54,14 @@ struct ReturnCover {
 @available(iOS 27.0, *)
 enum TakeExporter {
     // Camera clips already contain their watermark. Both wipes are visual only.
-    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), entrySeconds: Double = 0, coverSeconds: Double = 0, destination: URL) async throws -> TimeInterval {
+    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), entrySeconds: Double = 0, coverSeconds: Double = 0, destination: URL) async throws -> (duration: TimeInterval, cuts: [TimeInterval]) {
         let movie = AVMutableComposition()
         guard let video = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               let voice = movie.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw CocoaError(.fileWriteUnknown) }
         var instructions: [AVVideoCompositionInstruction] = []
         var cursor = CMTime.zero
+        var cuts: [TimeInterval] = []
         var canvas = CGSize.zero
         var screenStart: TimeInterval = 0
         var screenLength: TimeInterval = 0
@@ -80,6 +81,7 @@ enum TakeExporter {
             if canvas == .zero {
                 canvas = size.height > size.width ? CGSize(width: 1080, height: 1920) : CGSize(width: 1920, height: 1080)
             }
+            if index > 0 { cuts.append(cursor.seconds) }
             try video.insertTimeRange(range, of: source, at: cursor)
             if let mic = try await asset.loadTracks(withMediaType: .audio).first {
                 let audio = try await mic.load(.timeRange)
@@ -124,7 +126,7 @@ enum TakeExporter {
               !tracks.isEmpty, !sounds.isEmpty else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return actual.seconds
+        return (actual.seconds, cuts)
     }
 
     private static func overlays(_ size: CGSize, gluco: Bool, animated: Bool, placement: GlucoPlacement,

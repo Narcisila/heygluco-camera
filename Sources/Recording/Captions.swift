@@ -7,6 +7,7 @@ import CoreText
 struct CaptionClip: Identifiable, Sendable {
     let id = UUID()
     let url: URL
+    let cuts: [TimeInterval]
 }
 
 struct CaptionWord: Sendable {
@@ -78,6 +79,72 @@ struct CaptionProblem: LocalizedError, Sendable {
     init(_ text: String) { errorDescription = text }
 }
 
+// Speech may revise the current phrase repeatedly. Replace the overlapping
+// hypothesis and retain only completed phrases before a genuine pause.
+struct CaptionHistory {
+    private(set) var words: [CaptionWord] = []
+
+    mutating func accept(_ snapshot: [CaptionWord]) {
+        let incoming = snapshot.filter { $0.time.isFinite && $0.end.isFinite && !$0.text.isEmpty }
+        guard let first = incoming.first else { return }
+        if let prior = words.first, first.time > prior.time + 0.30 {
+            words = words.filter { $0.end <= first.time - 0.08 && $0.time < first.time }
+        } else {
+            words.removeAll(keepingCapacity: true)
+        }
+        words.append(contentsOf: incoming)
+    }
+}
+
+struct CaptionWindow {
+    let start: Double
+    let stop: Double
+    let left: Double
+    let right: Double
+
+    static func plan(duration: Double, cuts: [Double]) -> [Self] {
+        guard duration.isFinite, duration > 0 else { return [] }
+        var result: [Self] = []
+        var base = 0.0
+        for edge in cuts.filter({ $0.isFinite && $0 > 0 && $0 < duration }).sorted() + [duration] {
+            guard edge > base else { continue }
+            let count = max(1, Int(ceil((edge - base) / 15)))
+            let stride = (edge - base) / Double(count)
+            for i in 0..<count {
+                let start = base + Double(i) * stride
+                let stop = i == count - 1 ? edge : base + Double(i + 1) * stride
+                result.append(Self(start: start, stop: stop, left: max(base, start - 0.6),
+                                   right: min(edge, stop + 0.6)))
+            }
+            base = edge
+        }
+        return result
+    }
+
+    func positioned(_ parts: [CaptionWord]) -> [CaptionWord] {
+        var kept: [CaptionWord] = []
+        for part in parts {
+            let mid = left + (part.time + part.end) / 2
+            guard mid >= start, mid < stop else { continue }
+            let t = max(start, left + part.time)
+            let end = min(stop, max(t, left + part.end))
+            if let previous = kept.last, t <= previous.time {
+                // Some recognizers give a single time to several words.
+                kept[kept.count - 1] = CaptionWord(text: previous.text + " " + part.text,
+                                                   time: previous.time, end: max(previous.end, end))
+            } else {
+                kept.append(CaptionWord(text: part.text, time: t, end: end))
+            }
+        }
+        return kept
+    }
+}
+
+struct CaptionReport: Sendable {
+    let cues: [CaptionCue]
+    let summary: String
+}
+
 enum RomanianCaptions {
     static let vocabulary = ["HeyGluco", "Dexcom ONE+", "Dexcom G7", "Omnipod DASH", "Nightscout",
                              "Medtronic", "hipoglicemie", "hiperglicemie", "carbohidrați", "insulină bazală",
@@ -103,18 +170,19 @@ enum RomanianCaptions {
         }
         let request = SFSpeechURLRecognitionRequest(url: url)
         request.requiresOnDeviceRecognition = local
-        request.shouldReportPartialResults = false
+        request.shouldReportPartialResults = true
         request.contextualStrings = Array(hints.prefix(80))
         request.addsPunctuation = true
         let (events, sink) = AsyncThrowingStream<[CaptionWord], Error>.makeStream()
         let job = recognizer.recognitionTask(with: request) { result, error in
-            if let result, result.isFinal {
+            if let result {
                 let parts = result.bestTranscription.segments.map {
                     CaptionWord(text: $0.substring, time: $0.timestamp, end: $0.timestamp + $0.duration)
                 }
-                sink.yield(parts)
-                sink.finish()
-            } else if let error {
+                if !parts.isEmpty { sink.yield(parts) }
+                if result.isFinal { sink.finish(); return }
+            }
+            if let error {
                 let ns = error as NSError
                 if ns.domain == "kAFAssistantErrorDomain" && ns.code == 1110 {
                     sink.yield([])
@@ -127,48 +195,58 @@ enum RomanianCaptions {
             sink.finish(throwing: CaptionProblem("Speech recognition timed out. Try again."))
         }
         defer { timeout.cancel(); job.cancel(); sink.finish(); withExtendedLifetime(recognizer) {} }
-        for try await words in events { try Task.checkCancellation(); return words }
-        throw CancellationError()
+        var transcript = CaptionHistory()
+        for try await snapshot in events {
+            try Task.checkCancellation()
+            transcript.accept(snapshot)
+        }
+        try Task.checkCancellation()
+        return transcript.words
     }
 
-    static func transcribe(_ url: URL, duration: Double, local: Bool, hints: [String],
-                           progress: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws -> [CaptionCue] {
+    static func transcribe(_ url: URL, duration: Double, cuts: [TimeInterval], local: Bool, hints: [String],
+                           progress: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws -> CaptionReport {
         guard await authorized() else { throw CaptionProblem("Enable Speech Recognition in iPhone Settings or add captions manually.") }
         let asset = AVURLAsset(url: url)
         let sounds = try await asset.loadTracks(withMediaType: .audio)
         guard !sounds.isEmpty else {
             throw CaptionProblem("No audio track. You can add captions manually.")
         }
-        let count = Int(ceil(duration / 45))
-        var words: [CaptionWord] = []
-        for i in 0..<count {
+        let windows = CaptionWindow.plan(duration: duration, cuts: cuts)
+        var cues: [CaptionCue] = []
+        var empty: [String] = []
+        var failed: [String] = []
+        var lastFailure: String?
+        for (i, window) in windows.enumerated() {
             try Task.checkCancellation()
-            await progress(i + 1, count)
-            let start = 45 * Double(i)
-            let stop = min(start + 45, duration)
-            // Overlap for context. Own a word only in the chunk containing its midpoint.
-            let left = max(0, start - 0.7)
-            let right = min(duration, stop + 0.7)
-            let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
-            defer { try? FileManager.default.removeItem(at: temp) }
-            guard let audio = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A)
-            else { throw CaptionProblem("Cannot prepare the microphone track.") }
-            audio.timeRange = CMTimeRange(start: CMTime(seconds: left, preferredTimescale: 600),
-                                          duration: CMTime(seconds: right - left, preferredTimescale: 600))
-            try await audio.export(to: temp, as: .m4a)
-            try Task.checkCancellation()
-            let parts = try await recognize(temp, local: local, hints: hints)
-            for part in parts {
-                let middle = left + (part.time + part.end) / 2
-                guard middle >= start, middle < stop else { continue }
-                let time = left + part.time
-                if let prev = words.last, time <= prev.time { continue }
-                words.append(CaptionWord(text: part.text, time: time, end: left + part.end))
+            await progress(i + 1, windows.count)
+            let label = String(format: "%.1f–%.1fs", window.start, window.stop)
+            do {
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+                defer { try? FileManager.default.removeItem(at: temp) }
+                guard let audio = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A)
+                else { throw CaptionProblem("Cannot prepare the microphone track.") }
+                audio.timeRange = CMTimeRange(start: CMTime(seconds: window.left, preferredTimescale: 6000),
+                                              duration: CMTime(seconds: window.right - window.left, preferredTimescale: 6000))
+                try await audio.export(to: temp, as: .m4a)
+                try Task.checkCancellation()
+                let parts = try await recognize(temp, local: local, hints: hints)
+                let group = CaptionCue.group(window.positioned(parts), duration: window.stop)
+                if group.isEmpty { empty.append(label) }
+                cues.append(contentsOf: group)
+            } catch {
+                try Task.checkCancellation()
+                lastFailure = error.localizedDescription
+                failed.append(label)
             }
         }
-        let result = CaptionCue.group(words, duration: duration)
-        guard !result.isEmpty else { throw CaptionProblem("No speech detected. You can enter captions manually.") }
-        return result
+        guard !cues.isEmpty else {
+            throw CaptionProblem(lastFailure ?? "No speech detected. You can enter captions manually.")
+        }
+        var summary = "Recognized \(cues.count) captions. Review names, numbers and units."
+        if !failed.isEmpty { summary += " Failed: " + failed.joined(separator: ", ") }
+        if !empty.isEmpty { summary += " No speech recognized: " + empty.joined(separator: ", ") }
+        return CaptionReport(cues: cues, summary: summary)
     }
 }
 
