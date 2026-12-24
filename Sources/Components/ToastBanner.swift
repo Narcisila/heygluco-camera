@@ -14,7 +14,7 @@ struct ToastBanner: View {
     private var tint: Color {
         switch message.kind {
         case .info: .white
-        case .success: .green
+        case .success: Theme.teal
         case .warning: .orange
         case .failure: Theme.recordRed
         }

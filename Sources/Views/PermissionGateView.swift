@@ -31,11 +31,11 @@ struct PermissionGateView: View {
                 VStack(spacing: 12) {
                     Text(isBlocked ? "Access Needed" : "HeyGluco Camera")
                         .font(.largeTitle.bold())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.cream)
 
                     Text(explanation)
                         .font(.body)
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(Theme.cream.opacity(0.82))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -96,7 +96,7 @@ struct PermissionGateView: View {
             Spacer()
             statusBadge(for: status)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.cream)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -108,7 +108,7 @@ struct PermissionGateView: View {
         switch status {
         case .granted:
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Theme.teal)
                 .accessibilityLabel("Allowed")
         case .denied:
             Image(systemName: "xmark.circle.fill")

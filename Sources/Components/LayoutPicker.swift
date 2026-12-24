@@ -44,7 +44,7 @@ struct LayoutPicker: View {
                 .background {
                     if isSelected {
                         Capsule()
-                            .fill(Color.accentColor)
+                            .fill(Theme.teal)
                             .matchedGeometryEffect(id: "layoutHighlight", in: highlight)
                     }
                 }
@@ -90,10 +90,10 @@ struct LensPicker: View {
         } label: {
             Text(option.shortLabel)
                 .font(.system(size: isSelected ? 14 : 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.yellow : Theme.onVideo)
+                .foregroundStyle(isSelected ? Color.black : Theme.onVideo)
                 .frame(width: 36, height: 36)
                 .background {
-                    Circle().fill(Color.black.opacity(isSelected ? 0.45 : 0.22))
+                    Circle().fill(isSelected ? Theme.teal : Color.black.opacity(0.62))
                 }
                 .contentShape(Circle())
         }

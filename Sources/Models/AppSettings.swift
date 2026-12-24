@@ -69,6 +69,9 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// Also write untouched per-camera files next to the merged recording.
     var saveIndividualStreams: Bool
     var showsGluco = false
+    var animatesGluco = false
+    var glucoPlacement = GlucoPlacement()
+    var returnCoverSeconds: Double = 1.8
 
     var keepScreenAwakeWhileRecording: Bool
     var hapticsEnabled: Bool
@@ -112,6 +115,8 @@ struct AppSettings: Codable, Equatable, Sendable {
             pip: pipPlacement
         )
         result.showsGluco = showsGluco
+        result.animatesGluco = animatesGluco
+        result.glucoPlacement = glucoPlacement.bounded
         return result
     }
 }
@@ -147,5 +152,8 @@ extension AppSettings {
             pipPlacement: value(.pipPlacement, fallback.pipPlacement)
         )
         showsGluco = value(.showsGluco, false)
+        animatesGluco = value(.animatesGluco, false)
+        glucoPlacement = value(.glucoPlacement, GlucoPlacement()).bounded
+        returnCoverSeconds = min(4, max(0, value(.returnCoverSeconds, 1.8)))
     }
 }

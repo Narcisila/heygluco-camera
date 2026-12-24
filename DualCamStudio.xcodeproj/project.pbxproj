@@ -14,6 +14,7 @@
 		10E7D21BB7679E408E10DBB0 /* MultiCamDeviceSetResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC06B8667F63EEB003218F0 /* MultiCamDeviceSetResolver.swift */; };
 		11CB2188ED764CDA3C61068C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A378ED96FC2728633BE12C43 /* Assets.xcassets */; };
 		AABBCD000000000000000000 /* Gluco.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000000 /* Gluco.png */; };
+		AABBCD000000000000000012 /* GlucoWave.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000012 /* GlucoWave.png */; };
 		AABBCD000000000000000001 /* HeyMark.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000001 /* HeyMark.png */; };
 		AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000002 /* ThirdPartyNotices.txt */; };
 		131CE918BE405B1E4F5FBF17 /* CapturePlanLadder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AC548172EEA5C51082B6FA /* CapturePlanLadder.swift */; };
@@ -131,6 +132,7 @@
 		A2405EB6653D964DB46D84D8 /* AspectFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AspectFill.swift; sourceTree = "<group>"; };
 		A378ED96FC2728633BE12C43 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EABBCD000000000000000000 /* Gluco.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Gluco.png; sourceTree = "<group>"; };
+		EABBCD000000000000000012 /* GlucoWave.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = GlucoWave.png; sourceTree = "<group>"; };
 		EABBCD000000000000000001 /* HeyMark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HeyMark.png; sourceTree = "<group>"; };
 		EABBCD000000000000000002 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		A4F4D2332F532B23F3802180 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
@@ -245,6 +247,7 @@
 			children = (
 				A378ED96FC2728633BE12C43 /* Assets.xcassets */,
 				EABBCD000000000000000000 /* Gluco.png */,
+				EABBCD000000000000000012 /* GlucoWave.png */,
 				EABBCD000000000000000001 /* HeyMark.png */,
 				EABBCD000000000000000002 /* ThirdPartyNotices.txt */,
 			);
@@ -470,6 +473,7 @@
 			files = (
 				11CB2188ED764CDA3C61068C /* Assets.xcassets in Resources */,
 				AABBCD000000000000000000 /* Gluco.png in Resources */,
+				AABBCD000000000000000012 /* GlucoWave.png in Resources */,
 				AABBCD000000000000000001 /* HeyMark.png in Resources */,
 				AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */,
 			);
@@ -675,7 +679,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				OTHER_LDFLAGS = "$(inherited)";
 				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;
@@ -818,7 +822,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				OTHER_LDFLAGS = "$(inherited)";
 				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;

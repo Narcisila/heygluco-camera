@@ -83,6 +83,8 @@ struct LayoutConfiguration: Equatable, Codable, Sendable {
     /// picture-in-picture layouts, which encode this in the layout case itself.
     var soloSource: CameraSource
     var showsGluco = false
+    var animatesGluco = false
+    var glucoPlacement = GlucoPlacement()
     var pip: PiPPlacement
 
     init(
@@ -247,5 +249,47 @@ enum LayoutSolver {
             return (lower + upper) / 2
         }
         return min(max(value, lower), upper)
+    }
+}
+
+/// x and y describe the available travel, measured from the top left.
+/// This keeps the entire badge visible as the canvas rotates or resizes.
+struct GlucoPlacement: Equatable, Codable, Sendable {
+    var x: CGFloat = 1
+    var y: CGFloat = 1
+    var width: CGFloat = LayoutMetrics.glucoWidth
+    var opacity: Double = 1
+
+    var bounded: Self {
+        Self(x: x.isFinite ? min(1, max(0, x)) : 1,
+             y: y.isFinite ? min(1, max(0, y)) : 1,
+             width: width.isFinite ? min(0.30, max(0.08, width)) : LayoutMetrics.glucoWidth,
+             opacity: opacity.isFinite ? min(1, max(0.10, opacity)) : 1)
+    }
+
+    private func geometry(_ size: CGSize, animated: Bool) -> (badge: CGSize, travel: CGSize, pad: CGFloat) {
+        let edge = max(0, min(size.width, size.height))
+        let pad = edge * LayoutMetrics.glucoInset
+        let w = bounded.width * edge
+        let h = w * (animated ? 268.0 / 240 : 900.0 / 768)
+        return (CGSize(width: w, height: h),
+                CGSize(width: max(0, size.width - 2 * pad - w),
+                       height: max(0, size.height - 2 * pad - h)), pad)
+    }
+
+    func rect(in size: CGSize, animated: Bool, bottomOrigin: Bool = false) -> CGRect {
+        let g = geometry(size, animated: animated)
+        let p = bounded
+        return CGRect(x: g.pad + p.x * g.travel.width,
+                      y: g.pad + (bottomOrigin ? 1 - p.y : p.y) * g.travel.height,
+                      width: g.badge.width, height: g.badge.height)
+    }
+
+    func moved(by delta: CGSize, in size: CGSize, animated: Bool) -> Self {
+        let travel = geometry(size, animated: animated).travel
+        var next = bounded
+        if travel.width > 0 { next.x += delta.width / travel.width }
+        if travel.height > 0 { next.y += delta.height / travel.height }
+        return next.bounded
     }
 }

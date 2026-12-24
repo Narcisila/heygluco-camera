@@ -1,3 +1,4 @@
+import Foundation
 import AVFoundation
 import CoreGraphics
 import Testing
@@ -259,5 +260,78 @@ struct ScreenGeometryTests {
                 }
             }
         }
+    }
+}
+
+@Suite("Gluco overlay")
+struct GlucoOverlayTests {
+    @Test func waveTiming() {
+        #expect(GlucoWave.index(at: 0) == 0)
+        #expect(GlucoWave.index(at: 2) == 30)
+        #expect(GlucoWave.index(at: 3.999) == 59)
+        #expect(GlucoWave.index(at: 4) == 0)
+        #expect(GlucoWave.index(at: 8.1) == 1)
+        #expect(GlucoWave.index(at: .nan) == 0)
+    }
+
+    @Test func previousSettingsAndWaveChoice() throws {
+        let old = Data(#"{"showsGluco":true}"#.utf8)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(settings.showsGluco)
+        #expect(!settings.animatesGluco)
+        settings.animatesGluco = true
+        let saved = try JSONEncoder().encode(settings)
+        let loaded = try JSONDecoder().decode(AppSettings.self, from: saved)
+        #expect(loaded.initialLayoutConfiguration.animatesGluco)
+        #expect(loaded.initialLayoutConfiguration.showsGluco)
+    }
+}
+
+@Suite("Gluco placement")
+struct GlucoPlacementTests {
+    @Test func boundsAndOrigin() {
+        for size in [CGSize(width: 1080, height: 1920), CGSize(width: 1920, height: 1080)] {
+            for animated in [false, true] {
+                for width: CGFloat in [0.08, 0.15, 0.30] {
+                    let p = GlucoPlacement(width: width)
+                    let r = p.rect(in: size, animated: animated)
+                    #expect(abs(size.width - r.maxX - 48.6) < 0.001)
+                    #expect(abs(size.height - r.maxY - 48.6) < 0.001)
+                    let corner = p.moved(by: CGSize(width: -5000, height: -5000), in: size, animated: animated)
+                    #expect(corner.x == 0 && corner.y == 0)
+                    let t = corner.rect(in: size, animated: animated)
+                    let b = corner.rect(in: size, animated: animated, bottomOrigin: true)
+                    #expect(abs(t.minY + b.maxY - size.height) < 0.001)
+                    #expect(t.minX == b.minX)
+                }
+            }
+        }
+    }
+
+    @Test func settingsMigration() throws {
+        let old = Data(#"{"showsGluco":true,"animatesGluco":true}"#.utf8)
+        var s = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(s.glucoPlacement == GlucoPlacement())
+        #expect(s.animatesGluco && s.showsGluco)
+        s.glucoPlacement = GlucoPlacement(x: 0.25, y: 0.5, width: 0.2, opacity: 0.6)
+        let bytes = try JSONEncoder().encode(s)
+        let saved = try JSONDecoder().decode(AppSettings.self, from: bytes)
+        #expect(saved.initialLayoutConfiguration.glucoPlacement == s.glucoPlacement)
+    }
+}
+
+@Suite("Screen return")
+struct ScreenReturnTests {
+    @Test func normalReturn() throws {
+        let t = try #require(ReturnCover(screenStart: 3, screenLength: 10, cameraLength: 5, seconds: 1.8))
+        #expect(abs(t.begin + t.enter - 11.2) < 0.0001)
+        #expect(abs(t.begin + t.duration - 13.32) < 0.0001)
+    }
+    @Test func shortAndDisabled() throws {
+        #expect(ReturnCover(screenStart: 1, screenLength: 10, cameraLength: 2, seconds: 0) == nil)
+        #expect(ReturnCover(screenStart: 1, screenLength: 3, cameraLength: 0, seconds: 2) == nil)
+        let t = try #require(ReturnCover(screenStart: 1, screenLength: 1, cameraLength: 0.3, seconds: 4))
+        #expect(t.begin >= 1.29)
+        #expect(t.begin + t.duration < 2.3)
     }
 }

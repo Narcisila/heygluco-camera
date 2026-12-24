@@ -20,6 +20,13 @@ struct CameraScreen: View {
     @State private var model: CameraViewModel?
     @State private var isShowingSettings = false
 
+    @State private var initialStartup = true
+
+    private var waitingForFirstSession: Bool {
+        guard let model else { return true }
+        return model.status.phase == .idle || model.status.phase == .configuring
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -30,9 +37,22 @@ struct CameraScreen: View {
                 if model.screenStep != .camera {
                     screenPanel(model)
                 }
-            } else {
-                ProgressView().tint(.white)
             }
+
+            // Match the native launch screen while capture initializes.
+            // Never cover subsequent session changes or screen recording.
+            if initialStartup && waitingForFirstSession && !LaunchArgument.isUITesting {
+                ZStack {
+                    Theme.cream
+                    Image("LaunchGluco").resizable().scaledToFit()
+                        .frame(maxWidth: 216, maxHeight: 250)
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: waitingForFirstSession, initial: true) { _, waiting in
+            if !waiting { initialStartup = false }
         }
         .task {
             if model == nil {
@@ -73,9 +93,9 @@ struct CameraScreen: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 16) {
                 if model.screenStep == .ready {
-                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle).foregroundStyle(.orange)
+                    Image(systemName: "arrow.up.circle.fill").font(.largeTitle).foregroundStyle(Theme.teal)
                 } else {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Theme.teal)
                 }
                 Text(model.screenStep.message).font(.headline).multilineTextAlignment(.center)
                 if model.screenStep == .ready {
@@ -94,8 +114,8 @@ struct CameraScreen: View {
                 Text("Screen").font(.system(size: 11, weight: .bold))
             }
             .frame(width: 56, height: 44)
-            .foregroundStyle(.white)
-            .background(Color(red: 1, green: 0.38, blue: 0.24).opacity(0.35), in: Capsule())
+            .foregroundStyle(Color.black)
+            .background(Theme.teal, in: Capsule())
         }
         .accessibilityLabel("Record screen")
         .accessibilityIdentifier("screenButton")
@@ -204,14 +224,14 @@ struct CameraScreen: View {
             }
         }
         .frame(width: stage.width, height: stage.height)
-        .overlay(alignment: .bottomTrailing) {
+        .overlay {
             if model.layout.showsGluco {
-                let edge = min(stage.width, stage.height)
-                Image("Gluco").resizable().scaledToFit()
-                    .frame(width: edge * LayoutMetrics.glucoWidth)
-                    .padding(edge * LayoutMetrics.glucoInset)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                MovableGluco(stage: stage, animated: model.layout.animatesGluco,
+                             placement: model.layout.glucoPlacement,
+                             editable: model.status.recording == .idle && model.screenStep == .camera) { updated in
+                    guard model.status.recording == .idle else { return }
+                    settingsStore.settings.glucoPlacement = updated
+                }
             }
         }
         .contentShape(Rectangle())
@@ -416,5 +436,66 @@ struct CameraScreen: View {
             return CGSize(width: container.width, height: heightForFullWidth)
         }
         return CGSize(width: container.height * aspect, height: container.height)
+    }
+}
+
+struct GlucoBadge: View {
+    let animated: Bool
+    @State private var start = Date()
+
+    var body: some View {
+        if animated && !GlucoWave.shared.frames.isEmpty {
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { context in
+                let index = GlucoWave.index(at: context.date.timeIntervalSince(start))
+                Image(decorative: GlucoWave.shared.frames[index], scale: 1)
+                    .resizable().scaledToFit()
+            }
+        } else {
+            Image("Gluco").resizable().scaledToFit()
+        }
+    }
+}
+
+private struct MovableGluco: View {
+    let stage: CGSize
+    let animated: Bool
+    let placement: GlucoPlacement
+    let editable: Bool
+    let save: (GlucoPlacement) -> Void
+    @GestureState private var translation: CGSize = .zero
+
+    var body: some View {
+        let current = placement.moved(by: editable ? translation : .zero, in: stage, animated: animated)
+        let box = current.rect(in: stage, animated: animated)
+        GlucoBadge(animated: animated)
+            .frame(width: box.width, height: box.height)
+            .opacity(current.opacity)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($translation) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        guard editable else { return }
+                        save(placement.moved(by: value.translation, in: stage, animated: animated))
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Gluco position")
+            .accessibilityAction(named: "Top left") { move(0, 0) }
+            .accessibilityAction(named: "Top right") { move(1, 0) }
+            .accessibilityAction(named: "Bottom left") { move(0, 1) }
+            .accessibilityAction(named: "Bottom right") { move(1, 1) }
+            .accessibilityHidden(!editable)
+            .allowsHitTesting(editable)
+            .position(x: box.midX, y: box.midY)
+    }
+
+    private func move(_ x: CGFloat, _ y: CGFloat) {
+        guard editable else { return }
+        var result = placement
+        result.x = x
+        result.y = y
+        save(result)
     }
 }

@@ -33,23 +33,36 @@ struct SettingsScreen: View {
                     HStack(spacing: 12) {
                         Image("HeyMark").resizable().scaledToFit().frame(width: 38, height: 38)
                             .accessibilityHidden(true)
-                        Text("HeyGluco Camera").font(.headline)
+                        Text("HeyGluco Camera").font(.headline).foregroundStyle(Theme.cream)
                         Spacer()
-                        Image("Gluco").resizable().scaledToFit().frame(height: 58)
+                        GlucoBadge(animated: store.settings.showsGluco && store.settings.animatesGluco).frame(height: 58)
                             .accessibilityHidden(true)
                     }
                     Toggle("Gluco on video", isOn: $store.settings.showsGluco)
                         .accessibilityIdentifier("settings.gluco")
+                    if store.settings.showsGluco {
+                        Picker("Gluco style", selection: $store.settings.animatesGluco) {
+                            Text("Static").tag(false)
+                            Text("Wave").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("settings.glucoStyle")
+                        GlucoControls(placement: $store.settings.glucoPlacement, animated: store.settings.animatesGluco)
+                    }
                 } footer: {
-                    Text("Adds Gluco to the bottom right of the preview and the saved video. Original camera streams stay clean.")
+                    Text("Drag Gluco on the camera preview before recording. The same placement applies to screen recordings. Original camera streams stay clean.")
                 }
                 recordingSection(store: $store)
+                if #available(iOS 27.0, *) {
+                    ReturnCoverSettings(seconds: $store.settings.returnCoverSeconds)
+                }
                 behaviourSection(store: $store)
                 if let negotiated {
                     captureStatusSection(negotiated)
                 }
                 aboutSection
             }
+            .tint(Theme.teal)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -257,4 +270,64 @@ struct SettingsScreen: View {
     SettingsScreen(negotiated: .unknown)
         .environment(SettingsStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         .environment(DeviceConditionMonitor())
+}
+
+private struct GlucoControls: View {
+    @Binding var placement: GlucoPlacement
+    let animated: Bool
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GeometryReader { proxy in
+                let box = placement.rect(in: proxy.size, animated: animated)
+                ZStack {
+                    LinearGradient(colors: [Theme.cream, Theme.teal.opacity(0.35)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    GlucoBadge(animated: animated)
+                        .frame(width: box.width, height: box.height)
+                        .opacity(placement.opacity)
+                        .position(x: box.midX, y: box.midY)
+                }
+            }
+            .frame(height: 154)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                LabeledContent("Size", value: "\(Int((placement.width * 100).rounded()))%")
+                Slider(value: $placement.width, in: 0.08...0.30, step: 0.01)
+                    .accessibilityLabel("Gluco size")
+                    .accessibilityValue("\(Int((placement.width * 100).rounded())) percent")
+                    .accessibilityIdentifier("settings.glucoSize")
+            }
+            VStack(spacing: 4) {
+                LabeledContent("Opacity", value: "\(Int((placement.opacity * 100).rounded()))%")
+                Slider(value: $placement.opacity, in: 0.10...1, step: 0.05)
+                    .accessibilityLabel("Gluco opacity")
+                    .accessibilityValue("\(Int((placement.opacity * 100).rounded())) percent")
+                    .accessibilityIdentifier("settings.glucoOpacity")
+            }
+            Button("Reset size, opacity and position") { placement = GlucoPlacement() }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+                .accessibilityIdentifier("settings.resetGluco")
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+private struct ReturnCoverSettings: View {
+    @Binding var seconds: Double
+
+    var body: some View {
+        Section {
+            Stepper(value: $seconds, in: 0...4, step: 0.1) {
+                LabeledContent("Cover last", value: seconds < 0.05 ? "Off" : String(format: "%.1f s", seconds))
+            }
+            .accessibilityIdentifier("settings.returnCover")
+        } header: {
+            Text("Screen to camera")
+        } footer: {
+            Text("A HeyGluco transition covers the end of the screen clip in the saved video. Your voice keeps playing. Set to zero to turn it off.")
+        }
+    }
 }
