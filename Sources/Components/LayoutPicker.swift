@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Switches between the five arrangements.
+/// Switches between the three arrangements.
 ///
 /// Every layout is one tap away rather than being cycled through, because
 /// switching is instantaneous and users pick a layout for a shot, not by

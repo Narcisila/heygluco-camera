@@ -23,10 +23,15 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>screen-capture</string>
+		<string>audio</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>HeyGluco Camera uses both cameras so you can switch between selfie and rear views while recording.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>HeyGluco Camera records audio alongside your video so your recordings have sound.</string>
+	<string>HeyGluco Camera records your voice during camera and screen recordings, including while you demonstrate another app.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>HeyGluco Camera saves your finished recordings to your photo library.</string>
 

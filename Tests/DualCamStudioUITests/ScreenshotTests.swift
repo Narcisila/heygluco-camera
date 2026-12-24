@@ -31,17 +31,18 @@ final class ScreenshotTests: XCTestCase {
             "Camera screen unavailable"
         )
 
-        attach(named: "01-picture-in-picture")
+        app.buttons["layout.solo"].tap()
+        attach(named: "01-solo")
 
-        app.buttons["layout.verticalSplit"].tap()
+        app.buttons["layout.frontFullscreen"].tap()
         Thread.sleep(forTimeInterval: 1.0)
-        attach(named: "02-vertical-split")
-
-        app.buttons["layout.horizontalSplit"].tap()
-        Thread.sleep(forTimeInterval: 1.0)
-        attach(named: "03-horizontal-split")
+        attach(named: "02-front-pip")
 
         app.buttons["layout.rearFullscreen"].tap()
+        Thread.sleep(forTimeInterval: 1.0)
+        attach(named: "03-rear-pip")
+
+        app.buttons["layout.solo"].tap()
         app.buttons["recordButton"].tap()
         Thread.sleep(forTimeInterval: 2.0)
         attach(named: "04-recording")

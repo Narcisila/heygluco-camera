@@ -17,9 +17,6 @@ enum LayoutMetrics {
     /// window's own short edge.
     static let pipCornerRadiusFraction: CGFloat = 0.11
 
-    /// Corner radius of the halves in split layouts, as a fraction of the
-    /// half's short edge. Zero — split halves meet flush, like a video wall.
-    static let splitCornerRadiusFraction: CGFloat = 0
 }
 
 /// One camera stream's position within the unit container.
@@ -59,7 +56,7 @@ struct VideoPlacement: Equatable, Sendable {
 
 /// The full arrangement of both streams for one frame.
 struct LayoutSolution: Equatable, Sendable {
-    /// One layer in Solo, two in PiP and split modes.
+    /// One layer in Solo, two in PiP.
     var placements: [VideoPlacement]
 
     /// The stream drawn first, underneath everything else.
@@ -82,19 +79,19 @@ struct LayoutSolution: Equatable, Sendable {
 /// Everything needed to describe an arrangement, as one value.
 struct LayoutConfiguration: Equatable, Codable, Sendable {
     var layout: VideoLayout
-    /// Which camera takes the first half in split layouts. Ignored by
+    /// Which camera fills the frame in Solo. Ignored by
     /// picture-in-picture layouts, which encode this in the layout case itself.
-    var splitPrimary: CameraSource
+    var soloSource: CameraSource
     var showsGluco = false
     var pip: PiPPlacement
 
     init(
         layout: VideoLayout = .solo,
-        splitPrimary: CameraSource = .front,
+        soloSource: CameraSource = .front,
         pip: PiPPlacement = .default
     ) {
         self.layout = layout
-        self.splitPrimary = splitPrimary
+        self.soloSource = soloSource
         self.pip = pip
     }
 
@@ -103,14 +100,14 @@ struct LayoutConfiguration: Equatable, Codable, Sendable {
         if layout.usesPictureInPicture {
             layout = layout.swappingSources
         } else {
-            splitPrimary = splitPrimary.opposite
+            soloSource = soloSource.opposite
         }
     }
 
     /// The camera currently shown largest — used for the "primary" camera
     /// controls (focus, exposure, torch) and to drive frame pacing.
     var dominantSource: CameraSource {
-        layout.fullscreenSource ?? splitPrimary
+        layout.fullscreenSource ?? soloSource
     }
 }
 
@@ -128,7 +125,7 @@ enum LayoutSolver {
     /// Solves the arrangement for a container of the given aspect ratio.
     ///
     /// - Parameters:
-    ///   - configuration: layout, split ordering and picture-in-picture state.
+    ///   - configuration: layout, Solo camera and picture-in-picture state.
     ///   - containerAspect: container `width / height`. Must be finite and
     ///     positive; non-conforming values fall back to `1`.
     /// - Returns: visible placements ordered back-to-front.
@@ -153,20 +150,6 @@ enum LayoutSolver {
                 fullscreen: fullscreen,
                 pip: configuration.pip,
                 containerAspect: aspect
-            )
-
-        case .verticalSplit:
-            return splitSolution(
-                primary: configuration.splitPrimary,
-                primaryFrame: CGRect(x: 0, y: 0, width: 1, height: 0.5),
-                secondaryFrame: CGRect(x: 0, y: 0.5, width: 1, height: 0.5)
-            )
-
-        case .horizontalSplit:
-            return splitSolution(
-                primary: configuration.splitPrimary,
-                primaryFrame: CGRect(x: 0, y: 0, width: 0.5, height: 1),
-                secondaryFrame: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
             )
         }
     }
@@ -247,31 +230,6 @@ enum LayoutSolver {
             // Landscape: the height is the short edge.
             return CGSize(width: fractionOfShortEdge / aspect, height: fractionOfShortEdge)
         }
-    }
-
-    // MARK: - Splits
-
-    private static func splitSolution(
-        primary: CameraSource,
-        primaryFrame: CGRect,
-        secondaryFrame: CGRect
-    ) -> LayoutSolution {
-        LayoutSolution(placements: [
-            VideoPlacement(
-                source: primary,
-                frame: primaryFrame,
-                isPictureInPicture: false,
-                cornerRadiusFraction: LayoutMetrics.splitCornerRadiusFraction,
-                zIndex: 0
-            ),
-            VideoPlacement(
-                source: primary.opposite,
-                frame: secondaryFrame,
-                isPictureInPicture: false,
-                cornerRadiusFraction: LayoutMetrics.splitCornerRadiusFraction,
-                zIndex: 1
-            ),
-        ])
     }
 
     // MARK: - Helpers

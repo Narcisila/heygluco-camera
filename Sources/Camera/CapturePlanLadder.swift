@@ -24,9 +24,8 @@ struct CapturePlanCandidate: Equatable, Sendable {
 ///
 /// ### Order of sacrifice
 ///
-/// 1. **The secondary camera's resolution.** In every layout it is either a small
-///    picture-in-picture window or one half of a split, so detail there is worth
-///    the least.
+/// 1. **The secondary camera's resolution.** It is hidden in Solo and shown in a small
+///    window in picture-in-picture mode.
 /// 2. **Frame rate.** Noticeable, but a sharp 30 fps beats a soft 60.
 /// 3. **The primary camera's resolution.** The last thing to go, because it is
 ///    the image the recording is really about.

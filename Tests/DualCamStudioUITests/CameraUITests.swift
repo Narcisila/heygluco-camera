@@ -67,11 +67,15 @@ final class CameraUITests: XCTestCase {
         try XCTSkipUnless(recordButton.waitForExistence(timeout: 8), "Camera screen unavailable")
 
         let timer = app.staticTexts["recordingTimer"]
+        XCTAssertFalse(app.buttons["screenButton"].exists)
         XCTAssertFalse(timer.exists, "The timer should be hidden before recording")
 
         recordButton.tap()
         XCTAssertTrue(timer.waitForExistence(timeout: 3), "The timer should appear once recording")
 
+        if #available(iOS 27.0, *) {
+            XCTAssertTrue(app.buttons["screenButton"].waitForExistence(timeout: 3))
+        }
         XCTAssertTrue(app.buttons["layout.solo"].isSelected)
         for _ in 0..<2 {
             app.buttons["swapButton"].tap()
@@ -89,11 +93,11 @@ final class CameraUITests: XCTestCase {
         let picker = app.otherElements["layoutPicker"]
         try XCTSkipUnless(picker.waitForExistence(timeout: 8), "Camera screen unavailable")
 
+        XCTAssertFalse(app.buttons["layout.verticalSplit"].exists)
+        XCTAssertFalse(app.buttons["layout.horizontalSplit"].exists)
         for identifier in [
             "layout.solo",
             "layout.frontFullscreen",
-            "layout.verticalSplit",
-            "layout.horizontalSplit",
             "layout.rearFullscreen",
         ] {
             let button = app.buttons[identifier]
@@ -114,10 +118,10 @@ final class CameraUITests: XCTestCase {
         let window = app.otherElements["pipWindow"]
         XCTAssertTrue(window.waitForExistence(timeout: 3), "Expected a picture-in-picture window")
 
-        app.buttons["layout.verticalSplit"].tap()
+        app.buttons["layout.solo"].tap()
         XCTAssertTrue(
             window.waitForNonExistence(timeout: 4),
-            "The picture-in-picture window survived a switch to a split layout"
+            "The picture-in-picture window survived a switch to Solo"
         )
     }
 
