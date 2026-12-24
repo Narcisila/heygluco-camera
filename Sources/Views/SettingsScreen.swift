@@ -62,7 +62,8 @@ struct SettingsScreen: View {
                 }
                 recordingSection(store: $store)
                 if #available(iOS 27.0, *) {
-                    ReturnCoverSettings(seconds: $store.settings.returnCoverSeconds)
+                    ScreenTransitionSettings(first: $store.settings.entryCoverSeconds,
+                                             last: $store.settings.returnCoverSeconds)
                 }
                 behaviourSection(store: $store)
                 if let negotiated {
@@ -323,19 +324,24 @@ private struct GlucoControls: View {
     }
 }
 
-private struct ReturnCoverSettings: View {
-    @Binding var seconds: Double
+private struct ScreenTransitionSettings: View {
+    @Binding var first: Double
+    @Binding var last: Double
 
     var body: some View {
         Section {
-            Stepper(value: $seconds, in: 0...4, step: 0.1) {
-                LabeledContent("Cover last", value: seconds < 0.05 ? "Off" : String(format: "%.1f s", seconds))
+            Stepper(value: $first, in: 0...4, step: 0.1) {
+                LabeledContent("Camera to screen", value: first < 0.05 ? "Off" : String(format: "%.1f s", first))
+            }
+            .accessibilityIdentifier("settings.entryCover")
+            Stepper(value: $last, in: 0...4, step: 0.1) {
+                LabeledContent("Screen to camera", value: last < 0.05 ? "Off" : String(format: "%.1f s", last))
             }
             .accessibilityIdentifier("settings.returnCover")
         } header: {
-            Text("Screen to camera")
+            Text("Screen transitions")
         } footer: {
-            Text("A HeyGluco transition covers the end of the screen clip in the saved video. Your voice keeps playing. Set to zero to turn it off.")
+            Text("Cover the first and last seconds of your screen clip. Short clips use shorter transitions. Set either duration to zero to turn it off.")
         }
     }
 }

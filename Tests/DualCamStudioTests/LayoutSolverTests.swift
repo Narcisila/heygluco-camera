@@ -374,3 +374,59 @@ struct CaptionTests {
         #expect(settings.returnCoverSeconds == 2.4)
     }
 }
+
+@Suite("Mirrored screen transitions")
+struct PairedTransitionTests {
+    @Test func reverseAndPreserveMiddle() throws {
+        for length in [0.6, 1, 2, 4, 6, 20] {
+            let pair = ReturnCover.pair(start: 3, length: length, before: 3, after: 3, first: 1.8, last: 1.8)
+            let a = try #require(pair.first)
+            let b = try #require(pair.last)
+            #expect(a.reversed && !b.reversed)
+            #expect(a.enter == b.exit && a.exit == b.enter && a.hold == b.hold)
+            #expect(abs(a.begin + a.enter - 3) < 0.0001)
+            #expect(b.begin - (a.begin + a.duration) >= length * 0.25 - 0.0001)
+        }
+    }
+
+    @Test func independentControls() {
+        let startOnly = ReturnCover.pair(start: 3, length: 10, before: 3, after: 0, first: 2, last: 2)
+        #expect(startOnly.count == 1 && startOnly.first?.reversed == true)
+        let endOnly = ReturnCover.pair(start: 3, length: 10, before: 3, after: 3, first: 0, last: 2)
+        #expect(endOnly.count == 1 && endOnly.first?.reversed == false)
+        #expect(ReturnCover.pair(start: 3, length: 10, before: 3, after: 3, first: 0, last: 0).isEmpty)
+    }
+}
+
+@Suite("Caption continuity")
+struct CaptionContinuityTests {
+    @Test func threeClips() {
+        let windows = CaptionWindow.plan(duration: 24, cuts: [7, 17])
+        #expect(windows.map(\.start) == [0, 7, 17])
+        let cues = windows.flatMap { window in
+            CaptionCue.group(window.positioned([CaptionWord(text: "Salut", time: 0.5, end: 1)]),
+                             duration: window.stop)
+        }
+        #expect(cues.map(\.start) == [0.5, 7.5, 17.5])
+        #expect(CaptionCue.valid(cues, duration: 24))
+    }
+
+    @Test func revisionsAndPause() {
+        var history = CaptionHistory()
+        history.accept([CaptionWord(text: "Bun", time: 0.2, end: 0.5)])
+        history.accept([CaptionWord(text: "Bună", time: 0.21, end: 0.6)])
+        history.accept([])
+        history.accept([CaptionWord(text: "Final", time: 5, end: 6)])
+        #expect(history.words.map(\.text) == ["Bună", "Final"])
+    }
+
+    @Test func overlappingContext() {
+        let windows = CaptionWindow.plan(duration: 33, cuts: [30, 30, -1, 45])
+        #expect(windows.map(\.stop) == [15, 30, 33])
+        #expect(windows.map(\.right) == [15.6, 30, 33])
+        let words = windows.flatMap { window in
+            window.positioned([CaptionWord(text: "test", time: 15.1 - window.left, end: 15.3 - window.left)])
+        }
+        #expect(words.count == 1)
+    }
+}

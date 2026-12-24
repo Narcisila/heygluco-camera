@@ -21,35 +21,55 @@ struct ReturnCover {
     let exit: Double
     var duration: Double { enter + hold + exit }
 
-    init?(screenStart: Double, screenLength: Double, cameraLength: Double, seconds: Double) {
+    let reversed: Bool
+    init?(screenStart: Double, screenLength: Double, cameraLength: Double, seconds: Double,
+          reversed: Bool = false, share: Double = 1) {
         guard seconds.isFinite, seconds >= 0.05, screenLength.isFinite, screenLength >= 0.6,
               cameraLength.isFinite, cameraLength >= 0.15 else { return nil }
-        // Keep at least the first quarter of a short demonstration visible.
-        let budget = screenLength - max(0.3, screenLength * 0.25)
-        enter = min(0.30, budget * 0.25)
-        hold = min(seconds, 4, budget - enter)
-        exit = min(0.32, cameraLength * 0.6)
-        begin = screenStart + screenLength - hold - enter
+        self.reversed = reversed
+        let budget = (screenLength - max(0.3, screenLength * 0.25)) * share
+        let screenSlide = min(0.30, budget * 0.25)
+        let cameraSlide = min(0.32, cameraLength * 0.6)
+        enter = reversed ? cameraSlide : screenSlide
+        hold = min(seconds, 4, budget - screenSlide)
+        exit = reversed ? screenSlide : cameraSlide
+        begin = reversed ? screenStart - cameraSlide : screenStart + screenLength - hold - enter
+    }
+
+    static func pair(start: Double, length: Double, before: Double, after: Double,
+                     first: Double, last: Double) -> [Self] {
+        let a = first.isFinite && first >= 0.05 && before >= 0.15 ? min(first, 4) + 0.30 : 0
+        let b = last.isFinite && last >= 0.05 && after >= 0.15 ? min(last, 4) + 0.30 : 0
+        guard a + b > 0 else { return [] }
+        // Split a short clip proportionally and leave its middle uncovered.
+        return [
+            Self(screenStart: start, screenLength: length, cameraLength: before,
+                 seconds: first, reversed: true, share: a / (a + b)),
+            Self(screenStart: start, screenLength: length, cameraLength: after,
+                 seconds: last, share: b / (a + b))
+        ].compactMap { $0 }
     }
 }
 
 @available(iOS 27.0, *)
 enum TakeExporter {
-    // Camera clips already contain the watermark. The return wipe uses only
-    // the screen clip and the first moments of the following camera clip.
-    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), coverSeconds: Double = 0, destination: URL) async throws -> TimeInterval {
+    // Camera clips already contain their watermark. Both wipes are visual only.
+    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), entrySeconds: Double = 0, coverSeconds: Double = 0, destination: URL) async throws -> (duration: TimeInterval, cuts: [TimeInterval]) {
         let movie = AVMutableComposition()
         guard let video = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               let voice = movie.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw CocoaError(.fileWriteUnknown) }
         var instructions: [AVVideoCompositionInstruction] = []
         var cursor = CMTime.zero
+        var cuts: [TimeInterval] = []
         var canvas = CGSize.zero
         var screenStart: TimeInterval = 0
         var screenLength: TimeInterval = 0
-        var cover: ReturnCover?
-        var followsScreen = false
-        for url in urls {
+        var before = 0.0
+        var after = 0.0
+        for (index, url) in urls.enumerated() {
+            let precedes = index + 1 < urls.count && urls[index + 1] == screen
+            let follows = index > 0 && urls[index - 1] == screen
             let asset = AVURLAsset(url: url)
             guard let source = try await asset.loadTracks(withMediaType: .video).first else {
                 throw CocoaError(.fileReadCorruptFile)
@@ -61,6 +81,7 @@ enum TakeExporter {
             if canvas == .zero {
                 canvas = size.height > size.width ? CGSize(width: 1080, height: 1920) : CGSize(width: 1920, height: 1080)
             }
+            if index > 0 { cuts.append(cursor.seconds) }
             try video.insertTimeRange(range, of: source, at: cursor)
             if let mic = try await asset.loadTracks(withMediaType: .audio).first {
                 let audio = try await mic.load(.timeRange)
@@ -74,23 +95,23 @@ enum TakeExporter {
             if url == screen {
                 screenStart = cursor.seconds
                 screenLength = range.duration.seconds
-            } else if followsScreen {
-                cover = ReturnCover(screenStart: screenStart, screenLength: screenLength,
-                                    cameraLength: range.duration.seconds, seconds: coverSeconds)
             }
+            if precedes { before = range.duration.seconds }
+            if follows { after = range.duration.seconds }
             let step = AVVideoCompositionInstruction.Configuration(
-                enablePostProcessing: (url == screen && (gluco || coverSeconds >= 0.05))
-                    || (followsScreen && cover != nil),
+                enablePostProcessing: (url == screen && (gluco || entrySeconds >= 0.05 || coverSeconds >= 0.05))
+                    || (precedes && entrySeconds >= 0.05) || (follows && coverSeconds >= 0.05),
                 layerInstructions: [AVVideoCompositionLayerInstruction(configuration: layer)],
                 timeRange: CMTimeRange(start: cursor, duration: range.duration))
             instructions.append(AVVideoCompositionInstruction(configuration: step))
-            followsScreen = url == screen
             cursor = cursor + range.duration
         }
+        let covers = ReturnCover.pair(start: screenStart, length: screenLength, before: before,
+                                      after: after, first: entrySeconds, last: coverSeconds)
         let config = AVVideoComposition.Configuration(
-            animationTool: screen != nil && (gluco || cover != nil)
+            animationTool: screen != nil && (gluco || !covers.isEmpty)
                 ? overlays(canvas, gluco: gluco, animated: animated, placement: placement,
-                           start: screenStart, length: screenLength, cover: cover) : nil,
+                           start: screenStart, length: screenLength, covers: covers) : nil,
             frameDuration: CMTime(value: 1, timescale: 30),
             instructions: instructions, renderSize: canvas)
         guard let export = AVAssetExportSession(asset: movie, presetName: AVAssetExportPresetHighestQuality)
@@ -105,11 +126,11 @@ enum TakeExporter {
               !tracks.isEmpty, !sounds.isEmpty else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return actual.seconds
+        return (actual.seconds, cuts)
     }
 
     private static func overlays(_ size: CGSize, gluco: Bool, animated: Bool, placement: GlucoPlacement,
-                                 start: TimeInterval, length: TimeInterval, cover: ReturnCover?) -> AVVideoCompositionCoreAnimationTool? {
+                                 start: TimeInterval, length: TimeInterval, covers: [ReturnCover]) -> AVVideoCompositionCoreAnimationTool? {
         let parent = CALayer()
         parent.frame = CGRect(origin: .zero, size: size)
         let video = CALayer()
@@ -118,7 +139,7 @@ enum TakeExporter {
         if gluco, let image = resource("Gluco") {
             addBadge(to: parent, image: image, animated: animated, placement: placement, start: start, length: length)
         }
-        if let cover { addCover(to: parent, timing: cover, gluco: gluco, animated: animated) }
+        for cover in covers { addCover(to: parent, timing: cover, gluco: gluco, animated: animated) }
         return AVVideoCompositionCoreAnimationTool(configuration:
             .init(postProcessingAsVideoLayer: video, containingLayer: parent))
     }
@@ -188,17 +209,23 @@ enum TakeExporter {
             let start = AVCoreAnimationBeginTimeAtZero + timing.begin
             if !frames.isEmpty {
                 let wave = CAKeyframeAnimation(keyPath: "contents")
-                wave.values = frames.map { $0 as Any }
+                // Reverse only the visible excerpt, including partial loops.
+                let samples = max(1, Int(ceil(timing.duration * 30)))
+                wave.values = (0..<samples).map { i -> Any in
+                    let t = Double(i) / 30
+                    return frames[GlucoWave.index(at: timing.reversed ? timing.duration - t : t)]
+                }
+                wave.keyTimes = (0..<samples).map { NSNumber(value: Double($0) / (30 * timing.duration)) }
                 wave.calculationMode = .discrete
                 wave.beginTime = start
-                wave.duration = GlucoWave.period
-                wave.repeatCount = .greatestFiniteMagnitude
+                wave.duration = timing.duration
                 wave.isRemovedOnCompletion = false
                 mark.add(wave, forKey: "returnWave")
             }
             let zoom = CABasicAnimation(keyPath: "transform.scale")
-            zoom.fromValue = 0.91
-            zoom.toValue = 1.06
+            zoom.fromValue = timing.reversed ? 1.06 : 0.91
+            zoom.toValue = timing.reversed ? 0.91 : 1.06
+            zoom.timingFunction = CAMediaTimingFunction(name: .linear)
             zoom.beginTime = start
             zoom.duration = timing.duration
             zoom.isRemovedOnCompletion = false
@@ -207,7 +234,8 @@ enum TakeExporter {
         }
         let slide = CAKeyframeAnimation(keyPath: "position.x")
         let middle = w/2
-        slide.values = [middle + w + stripe + 2, middle, middle, middle - w - stripe - 2]
+        let offset = (w + stripe + 2) * (timing.reversed ? -1 : 1)
+        slide.values = [middle + offset, middle, middle, middle - offset]
         slide.keyTimes = [0, NSNumber(value: timing.enter / timing.duration),
                           NSNumber(value: (timing.enter + timing.hold) / timing.duration), 1]
         let smooth = CAMediaTimingFunction(name: .easeInEaseOut)
