@@ -1,0 +1,28 @@
+workflows:
+  heygluco-screen:
+    name: HeyGluco Camera - Screen - unsigned
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: "27.2"
+    scripts:
+      - name: Check Xcode and sources
+        script: |
+          set -eu
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          test -f Sources/Recording/ScreenSession.swift
+          test -f Sources/Recording/TakeExporter.swift
+          if ! command -v xcodegen >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen generate
+      - name: Compile for iPhone without signing
+        script: |
+          set -eo pipefail
+          mkdir -p logs
+          xcodebuild -project DualCamStudio.xcodeproj -scheme DualCamStudio \
+            -configuration Release -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee logs/iphone.log
+    artifacts:
+      - logs/*.log
