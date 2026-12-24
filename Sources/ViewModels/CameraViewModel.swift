@@ -709,7 +709,7 @@ final class CameraViewModel {
 
         let urls = result.files.map(\.url)
         var failures: [(url: URL, error: RecordingError)] = []
-        if (settingsStore.settings.autoCaptions || UserDefaults.standard.bool(forKey: "product.editor")), !LaunchArgument.isUITesting,
+        if (settingsStore.settings.autoCaptions || UserDefaults.standard.bool(forKey: "product.editor") || UserDefaults.standard.bool(forKey: "social.editor")), !LaunchArgument.isUITesting,
            let merged = result.files.first(where: { $0.kind == .merged }), !inBackground {
             preparingEditor = true
             defer { preparingEditor = false }

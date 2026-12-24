@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import AVFoundation
 import CoreGraphics
@@ -476,5 +477,34 @@ struct ProductCarouselTests {
         #expect(!deck.valid(3))
         deck.items[0].link = "https://heygluco.ro/"
         #expect(deck.valid(3))
+    }
+}
+
+@Suite("Social Media Studio")
+struct SocialStudioTests {
+    @Test func subtitleTiming() {
+        let cue = CaptionCue(start: 59.9998, end: 62.055, text: "Bună\nși bine ai venit!")
+        let text = StudioSRT.encode([cue])
+        #expect(text == "1\r\n00:01:00,000 --> 00:01:02,055\r\nBună și bine ai venit!\r\n\r\n")
+        #expect(StudioSRT.stamp(3600005) == "01:00:00,005")
+    }
+
+    @Test func renderedFrames() {
+        let input = CIImage(color: CIColor(red: 1, green: 0, blue: 0))
+            .cropped(to: CGRect(x: 0, y: 0, width: 720, height: 1280))
+        for format in StudioFormat.allCases {
+            for fill in [true, false] {
+                let frame = format.frame(input, fill: fill)
+                #expect(frame.extent.size == (format.size ?? input.extent.size))
+            }
+        }
+    }
+
+    @Test func socialFormats() {
+        #expect(StudioFormat.original.size == nil)
+        #expect(StudioFormat.portrait.size == CGSize(width: 1080, height: 1920))
+        #expect(StudioFormat.landscape.size == CGSize(width: 1920, height: 1080))
+        #expect(StudioFormat.square.size == CGSize(width: 1080, height: 1080))
+        #expect(StudioFormat.feed.size == CGSize(width: 1080, height: 1350))
     }
 }
