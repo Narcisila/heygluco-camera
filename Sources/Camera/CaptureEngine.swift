@@ -138,8 +138,15 @@ final class CaptureEngine: NSObject, CaptureEngineProtocol, @unchecked Sendable 
 
             if isConfigured {
                 if !session.isRunning {
-                    do { try audioSessionController.activate() }
-                    catch { fail(with: error); return }
+                    do {
+                        try audioSessionController.activate()
+                    } catch let error as CaptureError {
+                        fail(with: error)
+                        return
+                    } catch {
+                        fail(with: .audioSessionFailed(error.localizedDescription))
+                        return
+                    }
                     session.startRunning()
                     guard session.isRunning else {
                         fail(with: .runtimeError("Could not resume camera."))
