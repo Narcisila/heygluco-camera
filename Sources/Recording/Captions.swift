@@ -257,10 +257,10 @@ final class CaptionPainter: @unchecked Sendable {
     private let cues: [CaptionCue]
     private let style: CaptionStyle
     private let position: Double
-    private let product: ProductLayer?
+    private let product: [ProductLayer]
     private let cache = NSCache<NSString, CIImage>()
 
-    init(_ cues: [CaptionCue], style: CaptionStyle, position: Double, product: ProductLayer? = nil) {
+    init(_ cues: [CaptionCue], style: CaptionStyle, position: Double, product: [ProductLayer] = []) {
         self.product = product
         self.cues = cues
         self.style = style
@@ -272,7 +272,7 @@ final class CaptionPainter: @unchecked Sendable {
     func composition(for asset: AVAsset) -> AVVideoComposition {
         AVVideoComposition(asset: asset, applyingCIFiltersWithHandler: { [self] request in
             let time = request.compositionTime.seconds
-            let image = product?.apply(request.sourceImage, time: time) ?? request.sourceImage
+            let image = product.first(where: { time >= $0.start && time < $0.end })?.apply(request.sourceImage, time: time) ?? request.sourceImage
             let rect = image.extent
             guard time.isFinite, let index = index(at: time) else {
                 request.finish(with: image, context: nil)
@@ -393,13 +393,27 @@ struct ProductLayer: Sendable {
     let end: Double
     let position: Double
 
+    let scale: Double
+    let fade: Bool
+
     func apply(_ original: CIImage, time: Double) -> CIImage {
         guard time >= start && time < end else { return original }
         let rect = original.extent
-        let ratio = min(rect.width * 0.9, rect.height * 0.97) / CGFloat(bitmap.width)
-        let badge = CIImage(cgImage: bitmap).transformed(by: .init(scaleX: ratio, y: ratio))
-        let phase = min(1, (time - start) / min(0.26, (end - start) / 3))
-        let x = rect.midX - badge.extent.width / 2 - rect.width * pow(1 - phase, 3)
+        let ratio = scale * min(rect.width * 0.9, rect.height * 0.97) / CGFloat(bitmap.width)
+        var badge = CIImage(cgImage: bitmap).transformed(by: .init(scaleX: ratio, y: ratio))
+        let ramp = min(0.26, (end - start) / 3)
+        let entering = min(1.0, (time - start) / ramp)
+        let leaving = min(1.0, (end - time) / ramp)
+        var x = rect.midX - badge.extent.width / 2
+        if fade {
+            let alpha = min(entering, leaving)
+            badge = badge.applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)
+            ])
+        } else {
+            let shift = pow(1.0 - entering, 3.0) - pow(1.0 - leaving, 3.0)
+            x += rect.width * shift
+        }
         let y = rect.minY + (rect.height - badge.extent.height) * (1 - position)
         return badge.transformed(by: .init(translationX: x.rounded(), y: y.rounded()))
             .composited(over: original).cropped(to: rect)

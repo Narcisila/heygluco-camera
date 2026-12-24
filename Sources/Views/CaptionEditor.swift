@@ -9,8 +9,8 @@ struct CaptionEditor: View {
     let close: () -> Void
     @AppStorage("product.editor") private var productEditor = false
     @State private var shopLoading = false
-    @State private var card = ShopCard()
-    @State private var savedCard = ShopCard()
+    @State private var card = ProductDeck()
+    @State private var savedCard: ProductDeck?
     @State private var player = AVPlayer()
     @State private var duration = 0.0
     @State private var cues: [CaptionCue] = []
@@ -47,7 +47,7 @@ struct CaptionEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        if (cues.isEmpty || exported == cues) && savedCard == card { close() } else { confirmClose = true }
+                        if (cues.isEmpty || exported == cues) && (savedCard == card || (savedCard == nil && !card.enabled)) { close() } else { confirmClose = true }
                     }.disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -121,8 +121,8 @@ struct CaptionEditor: View {
             }
             Group {
                 if productEditor && duration > 0 {
-                    ShopPanel(card: $card, loading: $shopLoading, duration: duration, playhead: { player.currentTime().seconds }) {
-                        preview(from: card.start)
+                    DeckPanel(deck: $card, loading: $shopLoading, duration: duration, playhead: { player.currentTime().seconds }) {
+                        preview(from: card.scheduled.first?.start ?? 0)
                     }
                 }
                 Section("Appearance") {
@@ -226,13 +226,17 @@ struct CaptionEditor: View {
     }
 
     private func composition(_ asset: AVAsset) throws -> AVVideoComposition {
-        var product: ProductLayer?
+        var product: [ProductLayer] = []
         if card.enabled {
             guard card.valid(duration) else { throw CaptionProblem("Check product details and timing.") }
-            let renderer = ImageRenderer(content: ShopBanner(card: card))
-            renderer.scale = 3
-            guard let image = renderer.cgImage else { throw CaptionProblem("Cannot render the product card.") }
-            product = ProductLayer(bitmap: image, start: card.start, end: card.end, position: card.position)
+            let entries = card.scheduled
+            for (index, entry) in entries.enumerated() {
+                let renderer = ImageRenderer(content: ShopBanner(card: entry, number: index, total: entries.count))
+                renderer.scale = 3
+                guard let image = renderer.cgImage else { throw CaptionProblem("Cannot render the product card.") }
+                product.append(ProductLayer(bitmap: image, start: entry.start, end: entry.end,
+                                            position: entry.position, scale: card.scale, fade: card.fade))
+            }
         }
         return CaptionPainter(cues, style: style, position: position, product: product).composition(for: asset)
     }
@@ -299,8 +303,8 @@ private struct CaptionRow: View {
     }
 }
 
-private struct ShopCard: Equatable {
-    var enabled = false
+struct ShopCard: Equatable {
+    let id = UUID()
     var name = ""
     var price = ""
     var link = ""
@@ -356,6 +360,8 @@ private struct ShopItem: Decodable, Identifiable {
 
 private struct ShopBanner: View {
     let card: ShopCard
+    var number = 0
+    var total = 1
 
     private var code: CGImage? {
         guard card.qr, ShopCard.trusted(card.link) != nil, card.link.utf8.count <= 200,
@@ -393,7 +399,17 @@ private struct ShopBanner: View {
             }
         }
         .foregroundStyle(.black).padding(.horizontal, 12)
-        .frame(width: 390, height: 122)
+        .frame(width: 390, height: 134)
+        .overlay(alignment: .bottom) {
+            if total > 1 {
+                HStack(spacing: 4) {
+                    ForEach(0..<total, id: \.self) { i in
+                        Circle().fill(i == number ? Theme.teal : Color.black.opacity(0.23))
+                            .frame(width: 6, height: 6)
+                    }
+                }.padding(.bottom, 5)
+            }
+        }
         .background(Theme.cream, in: RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -403,24 +419,21 @@ private struct ShopPanel: View {
     @Binding var loading: Bool
     let duration: Double
     let playhead: () -> Double
-    let preview: () -> Void
+    let automatic: Bool
+    let number: Int
+    let total: Int
     @State private var query = ""
     @State private var results: [ShopItem] = []
     @State private var message = ""
     @State private var job: Task<Void, Never>?
 
     var body: some View {
-        Section("Product Overlay") {
-            Toggle("Show product", isOn: $card.enabled)
-                .onChange(of: card.enabled) { _, enabled in
-                    if enabled && card.end == 0 { card.end = min(duration, 5) }
-                }
-            if card.enabled {
-                search
-                fields
-                timing
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            search
+            fields
+            timing
         }
+        .buttonStyle(.borderless)
         .onDisappear { job?.cancel(); loading = false }
     }
 
@@ -456,13 +469,14 @@ private struct ShopPanel: View {
             }
         }
         GeometryReader { geo in
-            ShopBanner(card: card).scaleEffect(min(1, geo.size.width / 390), anchor: .topLeading)
-        }.frame(height: 122)
+            ShopBanner(card: card, number: number, total: total).scaleEffect(min(1, geo.size.width / 390), anchor: .topLeading)
+        }.frame(height: 134)
         Text("Check the name, price and QR destination before export. Clear the price to hide it.")
             .font(.footnote).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var timing: some View {
+        if !automatic {
         Button("Start at playhead") {
             let time = playhead()
             if time.isFinite && time >= 0 && time < duration {
@@ -475,9 +489,10 @@ private struct ShopPanel: View {
         Text("End · \(card.end, specifier: "%.1f") s")
         Slider(value: $card.end, in: 0...duration).accessibilityLabel("Product end")
         if card.end <= card.start { Text("End must be after start.").foregroundStyle(Theme.recordRed) }
+        }
         Text("Vertical position")
         Slider(value: $card.position, in: 0.03...0.97).accessibilityLabel("Product position")
-        Button("Preview product") { preview() }.disabled(!card.valid(duration) || loading)
+
     }
 
     private func find() {
@@ -524,5 +539,175 @@ private struct ShopPanel: View {
                 if !Task.isCancelled { message = "Photo unavailable. The text card still works." }
             }
         }
+    }
+}
+
+struct ProductDeck: Equatable {
+    enum Mode: String, CaseIterable {
+        case single = "Single Product"
+        case auto = "Auto Carousel"
+        case manual = "Manual Timeline"
+    }
+    var enabled = false
+    var items = [ShopCard()]
+    var mode: Mode = .single
+    var offset = 0.0
+    var seconds = 5.0
+    var scale = 1.0
+    var fade = false
+
+    var scheduled: [ShopCard] {
+        switch mode {
+        case .single: return Array(items.prefix(1))
+        case .manual: return items.sorted { $0.start < $1.start }
+        case .auto:
+            return items.enumerated().map { index, item in
+                var copy = item
+                copy.start = offset + Double(index) * seconds
+                copy.end = offset + Double(index + 1) * seconds
+                return copy
+            }
+        }
+    }
+
+    func problem(_ duration: Double) -> String? {
+        guard !items.isEmpty && items.count <= 5 else { return "Choose one to five products." }
+        let list = scheduled
+        if mode == .auto, let last = list.last, last.end > duration {
+            return String(format: "Carousel ends at %.1f s. Start earlier or shorten the intervals.", last.end)
+        }
+        var edge = 0.0
+        for item in list {
+            let number = (items.firstIndex { $0.id == item.id } ?? 0) + 1
+            if !item.valid(duration) { return "Check product \(number) — name, timing and QR link." }
+            if item.start < edge { return "Product \(number) overlaps an earlier card. Adjust its timing." }
+            edge = item.end
+        }
+        return nil
+    }
+
+    func valid(_ duration: Double) -> Bool { problem(duration) == nil }
+}
+
+private struct DeckPanel: View {
+    @Binding var deck: ProductDeck
+    @Binding var loading: Bool
+    let duration: Double
+    let playhead: () -> Double
+    let preview: () -> Void
+    @State private var selected = 0
+
+    private var index: Int { deck.mode == .single ? 0 : min(selected, deck.items.count - 1) }
+
+    var body: some View {
+        Section("Product Overlay") {
+            Toggle("Show products", isOn: $deck.enabled)
+                .onChange(of: deck.enabled) { _, on in
+                    if on && deck.items[0].end == 0 { deck.items[0].end = min(5, duration) }
+                }.disabled(loading)
+            if deck.enabled {
+                options.disabled(loading)
+                if deck.mode != .single { selection.disabled(loading) }
+            }
+        }
+        if deck.enabled {
+            let item = deck.items[index]
+            let list = deck.scheduled
+            let row = list.firstIndex { $0.id == item.id } ?? 0
+            Section("Product \(index + 1)") {
+                ShopPanel(card: binding(for: item), loading: $loading, duration: duration,
+                          playhead: playhead, automatic: deck.mode == .auto, number: row, total: list.count)
+                    .id(item.id)
+            }
+            Section("Playback order") {
+                ForEach(list, id: \.id) { entry in
+                    HStack {
+                        Text(entry.name.isEmpty ? "Untitled product" : entry.name).lineLimit(1)
+                        Spacer()
+                        Text(String(format: "%.1f – %.1f s", entry.start, entry.end))
+                            .font(.footnote.monospacedDigit())
+                    }
+                }
+                if let issue = deck.problem(duration) {
+                    Text(issue).font(.footnote).foregroundStyle(Theme.recordRed)
+                }
+                Button("Preview products", action: preview).disabled(loading || !deck.valid(duration))
+            }
+        }
+    }
+
+    private func binding(for item: ShopCard) -> Binding<ShopCard> {
+        Binding(get: { deck.items.first { $0.id == item.id } ?? item }, set: { value in
+            if let i = deck.items.firstIndex(where: { $0.id == item.id }) { deck.items[i] = value }
+        })
+    }
+
+    @ViewBuilder private var options: some View {
+        Picker("Mode", selection: $deck.mode) {
+            ForEach(ProductDeck.Mode.allCases, id: \.rawValue) { Text($0.rawValue).tag($0) }
+        }.onChange(of: deck.mode) { old, new in
+            selected = 0
+            if old == .auto && new == .manual {
+                var copy = deck
+                copy.mode = .auto
+                if let last = copy.scheduled.last, last.end <= duration { deck.items = copy.scheduled }
+            }
+        }
+        if deck.mode == .single && deck.items.count > 1 {
+            Text("Only the first product will be exported. Switch back to see all products.").font(.footnote)
+        }
+        if deck.mode == .auto {
+            Stepper("Per product · \(Int(deck.seconds)) s", value: $deck.seconds, in: 3...10, step: 1)
+            Text("Start · \(deck.offset, specifier: "%.1f") s")
+            Slider(value: $deck.offset, in: 0...duration).accessibilityLabel("Carousel start")
+            Button("Start carousel at playhead") {
+                let t = playhead()
+                if t.isFinite { deck.offset = min(duration, max(0,t)) }
+            }
+        }
+        Picker("Transition", selection: $deck.fade) {
+            Text("Slide").tag(false)
+            Text("Fade").tag(true)
+        }.pickerStyle(.segmented)
+        Text("Card size · \(Int((deck.scale * 100).rounded()))%")
+        Slider(value: $deck.scale, in: 0.6...1, step: 0.05).accessibilityLabel("Card size")
+    }
+
+    @ViewBuilder private var selection: some View {
+        Picker("Edit product", selection: $selected) {
+            ForEach(deck.items.indices, id: \.self) { i in Text("\(i + 1)").tag(i) }
+        }.pickerStyle(.segmented)
+        HStack {
+            Button("Add product") {
+                var next = ShopCard()
+                let edge = deck.items.map(\.end).max() ?? 0
+                next.start = min(duration, edge)
+                next.end = min(duration, edge + 5)
+                next.position = deck.items[index].position
+                deck.items.append(next)
+                selected = deck.items.count - 1
+            }.disabled(deck.items.count >= 5)
+            Spacer()
+            Button("Remove", role: .destructive) {
+                let i = index
+                selected = max(0, i - 1)
+                deck.items.remove(at: i)
+            }.disabled(deck.items.count <= 1)
+        }.buttonStyle(.borderless)
+        if deck.mode == .auto && deck.items.count > 1 {
+            HStack {
+                Button("Move earlier") { move(-1) }.disabled(index == 0)
+                Spacer()
+                Button("Move later") { move(1) }.disabled(index + 1 >= deck.items.count)
+            }.buttonStyle(.borderless)
+        }
+    }
+
+    private func move(_ step: Int) {
+        let target = index + step
+        guard deck.items.indices.contains(target) else { return }
+        let source = index
+        deck.items.swapAt(source, target)
+        selected = target
     }
 }
