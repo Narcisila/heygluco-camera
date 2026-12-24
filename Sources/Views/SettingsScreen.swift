@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @Environment(DeviceConditionMonitor.self) private var conditions
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage("product.editor") private var productEditor = false
     @State private var isConfirmingReset = false
 
     var body: some View {
@@ -66,6 +67,11 @@ struct SettingsScreen: View {
                     Text("Romanian captions")
                 } footer: {
                     Text("Open Edit Captions after saving the original. Recognition runs on device when supported. Apple processing requires a separate choice. Export saves a second video.")
+                }
+                Section {
+                    Toggle("Product Overlay", isOn: $productEditor)
+                } footer: {
+                    Text("Add a HeyGluco product card after recording, with or without captions. The original stays in Photos.")
                 }
                 recordingSection(store: $store)
                 if #available(iOS 27.0, *) {

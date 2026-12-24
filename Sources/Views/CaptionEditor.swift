@@ -1,11 +1,16 @@
 import SwiftUI
 import AVKit
+import CoreImage
 @preconcurrency import Speech
 
 @MainActor
 struct CaptionEditor: View {
     let clip: CaptionClip
     let close: () -> Void
+    @AppStorage("product.editor") private var productEditor = false
+    @State private var shopLoading = false
+    @State private var card = ShopCard()
+    @State private var savedCard = ShopCard()
     @State private var player = AVPlayer()
     @State private var duration = 0.0
     @State private var cues: [CaptionCue] = []
@@ -21,7 +26,10 @@ struct CaptionEditor: View {
     @AppStorage("caption.vocabulary") private var extra = ""
     @Environment(\.verticalSizeClass) private var heightClass
 
-    private var valid: Bool { CaptionCue.valid(cues, duration: duration) }
+    private var valid: Bool {
+        guard !shopLoading, duration > 0, !card.enabled || card.valid(duration) else { return false }
+        return cues.isEmpty ? card.enabled : CaptionCue.valid(cues, duration: duration)
+    }
     private var local: Bool { RomanianCaptions.recognizer()?.supportsOnDeviceRecognition == true }
     private var busy: Bool { work != nil }
 
@@ -39,7 +47,7 @@ struct CaptionEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        if cues.isEmpty || exported == cues { close() } else { confirmClose = true }
+                        if (cues.isEmpty || exported == cues) && savedCard == card { close() } else { confirmClose = true }
                     }.disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -72,7 +80,8 @@ struct CaptionEditor: View {
                 duration = length.seconds
                 player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 status = "Original saved in Photos. Review names, numbers and units before export."
-                if !local {
+                if !clip.transcribe { status = "Original saved. Add a product below and preview before export." }
+                else if !local {
                     status = "On-device Romanian is unavailable. Tap Generate for Apple processing, or add captions manually. Original saved in Photos."
                 } else if SFSpeechRecognizer.authorizationStatus() != .denied {
                     generate(localOnly: true)
@@ -111,6 +120,11 @@ struct CaptionEditor: View {
                 }
             }
             Group {
+                if productEditor && duration > 0 {
+                    ShopPanel(card: $card, loading: $shopLoading, duration: duration, playhead: { player.currentTime().seconds }) {
+                        preview(from: card.start)
+                    }
+                }
                 Section("Appearance") {
                     Picker("Style", selection: $style) {
                         ForEach(CaptionStyle.allCases, id: \.rawValue) { option in
@@ -151,7 +165,7 @@ struct CaptionEditor: View {
                 } header: {
                     Text("Romanian · \(cues.count) segments")
                 } footer: {
-                    Text("Swipe left to delete. Tap a timestamp to play. Times are in seconds. Export saves another copy with permanent captions.")
+                    Text("Swipe left to delete. Tap a timestamp to play. Times are in seconds. Export saves a separate copy with your edits.")
                 }
             }.disabled(busy)
         }
@@ -204,17 +218,30 @@ struct CaptionEditor: View {
         player.pause()
         let asset = AVURLAsset(url: clip.url)
         let item = AVPlayerItem(asset: asset)
-        item.videoComposition = CaptionPainter(cues, style: style, position: position).composition(for: asset)
+        do { item.videoComposition = try composition(asset) }
+        catch { status = error.localizedDescription; return }
         player.replaceCurrentItem(with: item)
         player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         if play { player.play() }
+    }
+
+    private func composition(_ asset: AVAsset) throws -> AVVideoComposition {
+        var product: ProductLayer?
+        if card.enabled {
+            guard card.valid(duration) else { throw CaptionProblem("Check product details and timing.") }
+            let renderer = ImageRenderer(content: ShopBanner(card: card))
+            renderer.scale = 3
+            guard let image = renderer.cgImage else { throw CaptionProblem("Cannot render the product card.") }
+            product = ProductLayer(bitmap: image, start: card.start, end: card.end, position: card.position)
+        }
+        return CaptionPainter(cues, style: style, position: position, product: product).composition(for: asset)
     }
 
     private func export() {
         guard valid, !busy else { return }
         player.pause()
         dismissKeyboard()
-        progress = "Exporting captions…"
+        progress = "Exporting video…"
         work = Task { @MainActor in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
             defer { try? FileManager.default.removeItem(at: output); saving = false; work = nil }
@@ -222,7 +249,7 @@ struct CaptionEditor: View {
                 let asset = AVURLAsset(url: clip.url)
                 guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality)
                 else { throw CaptionProblem("Cannot open the video exporter.") }
-                session.videoComposition = CaptionPainter(cues, style: style, position: position).composition(for: asset)
+                session.videoComposition = try composition(asset)
                 try await session.export(to: output, as: .mov)
                 try Task.checkCancellation()
                 let result = AVURLAsset(url: output)
@@ -236,7 +263,8 @@ struct CaptionEditor: View {
                 saving = true
                 try await PhotoLibraryService().save(videoAt: output)
                 exported = cues
-                status = "Captioned copy saved in Photos. Your original is unchanged."
+                savedCard = card
+                status = "Edited copy saved in Photos. Your original is unchanged."
             } catch { status = Task.isCancelled ? "Export cancelled." : error.localizedDescription }
         }
     }
@@ -268,5 +296,233 @@ private struct CaptionRow: View {
                 }, onDecrement: { cue.end = min(duration, max(cue.start + 0.05, cue.end - 0.1)) })
             }.font(.subheadline)
         }.padding(.vertical, 4)
+    }
+}
+
+private struct ShopCard: Equatable {
+    var enabled = false
+    var name = ""
+    var price = ""
+    var link = ""
+    var photo: Data?
+    var qr = false
+    var start = 0.0
+    var end = 0.0
+    var position = 0.13
+
+    static func trusted(_ raw: String) -> URL? {
+        guard let url = URL(string: raw), url.scheme == "https",
+              let host = url.host?.lowercased(), ["heygluco.ro", "www.heygluco.ro"].contains(host),
+              url.user == nil, url.password == nil, url.port == nil else { return nil }
+        return url
+    }
+
+    func valid(_ duration: Double) -> Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        start >= 0 && end <= duration && end > start &&
+        (!qr || (Self.trusted(link) != nil && link.utf8.count <= 200))
+    }
+}
+
+private struct ShopItem: Decodable, Identifiable {
+    struct Photo: Decodable { let thumbnail: String?; let src: String? }
+    struct Prices: Decodable {
+        let price: String?
+        let currency_minor_unit: Int?
+        let currency_code: String?
+    }
+    let id: Int
+    let name: String
+    let permalink: String
+    let type: String?
+    let prices: Prices?
+    let images: [Photo]?
+
+    var title: String {
+        name.replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&#8211;", with: "–")
+            .replacingOccurrences(of: "&#038;", with: "&")
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+    }
+
+    var amount: String {
+        guard type == "simple", let p = prices, p.currency_code == "RON",
+              let digits = p.currency_minor_unit, (0...4).contains(digits),
+              let raw = p.price, let value = Int(raw), value > 0 else { return "" }
+        let number = Double(value) / pow(10.0, Double(digits))
+        return String(format: "%.*f", Int32(digits), number).replacingOccurrences(of: ".", with: ",") + " lei"
+    }
+}
+
+private struct ShopBanner: View {
+    let card: ShopCard
+
+    private var code: CGImage? {
+        guard card.qr, ShopCard.trusted(card.link) != nil, card.link.utf8.count <= 200,
+              let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(card.link.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        let image = output.transformed(by: .init(scaleX: 6, y: 6))
+        return CIContext().createCGImage(image, from: image.extent)
+    }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            if let data = card.photo, let photo = UIImage(data: data) {
+                Image(uiImage: photo).resizable().scaledToFit()
+                    .frame(width: 66, height: 78).background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("heygluco.ro").font(.custom("InstrumentSans-Bold", fixedSize: 13))
+                    .foregroundStyle(Color(red: 0.01, green: 0.36, blue: 0.34))
+                Text(card.name.isEmpty ? "Product name" : card.name)
+                    .font(.custom("InstrumentSans-SemiBold", fixedSize: 17))
+                    .lineLimit(3).minimumScaleFactor(0.7)
+                if !card.price.isEmpty {
+                    Text(card.price).font(.custom("InstrumentSans-Bold", fixedSize: 17))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8).padding(.vertical, 1)
+                        .background(Color(red: 1, green: 0.38, blue: 0.24), in: Capsule())
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if let code {
+                Image(decorative: code, scale: 1).interpolation(.none).resizable()
+                    .frame(width: 80, height: 80).padding(10).background(.white)
+            }
+        }
+        .foregroundStyle(.black).padding(.horizontal, 12)
+        .frame(width: 390, height: 122)
+        .background(Theme.cream, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct ShopPanel: View {
+    @Binding var card: ShopCard
+    @Binding var loading: Bool
+    let duration: Double
+    let playhead: () -> Double
+    let preview: () -> Void
+    @State private var query = ""
+    @State private var results: [ShopItem] = []
+    @State private var message = ""
+    @State private var job: Task<Void, Never>?
+
+    var body: some View {
+        Section("Product Overlay") {
+            Toggle("Show product", isOn: $card.enabled)
+                .onChange(of: card.enabled) { _, enabled in
+                    if enabled && card.end == 0 { card.end = min(duration, 5) }
+                }
+            if card.enabled {
+                search
+                fields
+                timing
+            }
+        }
+        .onDisappear { job?.cancel(); loading = false }
+    }
+
+    @ViewBuilder private var search: some View {
+        HStack {
+            TextField("Search HeyGluco", text: $query)
+                .submitLabel(.search).onSubmit { find() }
+            if loading { ProgressView() }
+            Button("Search") { find() }.buttonStyle(.borderless)
+                .disabled(loading || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
+        ForEach(results) { item in
+            Button { select(item) } label: {
+                VStack(alignment: .leading) {
+                    Text(item.title)
+                    if !item.amount.isEmpty { Text(item.amount).font(.caption) }
+                }
+            }.disabled(loading)
+        }
+    }
+
+    @ViewBuilder private var fields: some View {
+        TextField("Product name", text: $card.name, axis: .vertical)
+        TextField("Price including currency (optional)", text: $card.price)
+        if card.photo != nil { Button("Remove photo") { card.photo = nil } }
+        Toggle("QR code", isOn: $card.qr)
+        if card.qr {
+            TextField("https://heygluco.ro/…", text: $card.link)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            if ShopCard.trusted(card.link) == nil || card.link.utf8.count > 200 {
+                Text("Use a short HTTPS link to heygluco.ro.").font(.caption)
+            }
+        }
+        GeometryReader { geo in
+            ShopBanner(card: card).scaleEffect(min(1, geo.size.width / 390), anchor: .topLeading)
+        }.frame(height: 122)
+        Text("Check the name, price and QR destination before export. Clear the price to hide it.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var timing: some View {
+        Button("Start at playhead") {
+            let time = playhead()
+            if time.isFinite && time >= 0 && time < duration {
+                card.start = time
+                card.end = min(duration, time + 5)
+            }
+        }
+        Text("Start · \(card.start, specifier: "%.1f") s")
+        Slider(value: $card.start, in: 0...duration).accessibilityLabel("Product start")
+        Text("End · \(card.end, specifier: "%.1f") s")
+        Slider(value: $card.end, in: 0...duration).accessibilityLabel("Product end")
+        if card.end <= card.start { Text("End must be after start.").foregroundStyle(Theme.recordRed) }
+        Text("Vertical position")
+        Slider(value: $card.position, in: 0.03...0.97).accessibilityLabel("Product position")
+        Button("Preview product") { preview() }.disabled(!card.valid(duration) || loading)
+    }
+
+    private func find() {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !loading, !term.isEmpty,
+              var parts = URLComponents(string: "https://heygluco.ro/wp-json/wc/store/v1/products") else { return }
+        parts.queryItems = [URLQueryItem(name: "search", value: term), URLQueryItem(name: "per_page", value: "12")]
+        guard let url = parts.url else { return }
+        results = []
+        message = ""
+        loading = true
+        job = Task { @MainActor in
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                let items = try JSONDecoder().decode([ShopItem].self, from: data)
+                guard !Task.isCancelled else { return }
+                results = items
+                message = items.isEmpty ? "No results. Try another term or enter details manually." : "Select a product below."
+            } catch {
+                if !Task.isCancelled { message = "Store unavailable. Enter details manually or retry." }
+            }
+        }
+    }
+
+    private func select(_ item: ShopItem) {
+        results = []
+        card.name = item.title
+        card.price = item.amount
+        card.link = item.permalink
+        card.photo = nil
+        message = item.amount.isEmpty ? "Add a price for the exact variant if needed." : ""
+        guard let photo = item.images?.first, let url = ShopCard.trusted(photo.thumbnail ?? photo.src ?? "") else { return }
+        loading = true
+        job = Task { @MainActor in
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10))
+                guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 5_000_000,
+                      UIImage(data: data) != nil else { throw URLError(.cannotDecodeContentData) }
+                if !Task.isCancelled { card.photo = data }
+            } catch {
+                if !Task.isCancelled { message = "Photo unavailable. The text card still works." }
+            }
+        }
     }
 }

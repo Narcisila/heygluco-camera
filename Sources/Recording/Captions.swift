@@ -8,6 +8,7 @@ struct CaptionClip: Identifiable, Sendable {
     let id = UUID()
     let url: URL
     let cuts: [TimeInterval]
+    let transcribe: Bool
 }
 
 struct CaptionWord: Sendable {
@@ -256,9 +257,11 @@ final class CaptionPainter: @unchecked Sendable {
     private let cues: [CaptionCue]
     private let style: CaptionStyle
     private let position: Double
+    private let product: ProductLayer?
     private let cache = NSCache<NSString, CIImage>()
 
-    init(_ cues: [CaptionCue], style: CaptionStyle, position: Double) {
+    init(_ cues: [CaptionCue], style: CaptionStyle, position: Double, product: ProductLayer? = nil) {
+        self.product = product
         self.cues = cues
         self.style = style
         self.position = position
@@ -268,8 +271,8 @@ final class CaptionPainter: @unchecked Sendable {
 
     func composition(for asset: AVAsset) -> AVVideoComposition {
         AVVideoComposition(asset: asset, applyingCIFiltersWithHandler: { [self] request in
-            let image = request.sourceImage
             let time = request.compositionTime.seconds
+            let image = product?.apply(request.sourceImage, time: time) ?? request.sourceImage
             let rect = image.extent
             guard time.isFinite, let index = index(at: time) else {
                 request.finish(with: image, context: nil)
@@ -381,5 +384,24 @@ final class CaptionPainter: @unchecked Sendable {
             }
         }
         return ctx.makeImage()
+    }
+}
+
+struct ProductLayer: Sendable {
+    let bitmap: CGImage
+    let start: Double
+    let end: Double
+    let position: Double
+
+    func apply(_ original: CIImage, time: Double) -> CIImage {
+        guard time >= start && time < end else { return original }
+        let rect = original.extent
+        let ratio = min(rect.width * 0.9, rect.height * 0.97) / CGFloat(bitmap.width)
+        let badge = CIImage(cgImage: bitmap).transformed(by: .init(scaleX: ratio, y: ratio))
+        let phase = min(1, (time - start) / min(0.26, (end - start) / 3))
+        let x = rect.midX - badge.extent.width / 2 - rect.width * pow(1 - phase, 3)
+        let y = rect.minY + (rect.height - badge.extent.height) * (1 - position)
+        return badge.transformed(by: .init(translationX: x.rounded(), y: y.rounded()))
+            .composited(over: original).cropped(to: rect)
     }
 }
