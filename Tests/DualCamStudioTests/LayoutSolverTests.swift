@@ -335,3 +335,42 @@ struct ScreenReturnTests {
         #expect(t.begin + t.duration < 2.3)
     }
 }
+
+@Suite("Romanian captions")
+struct CaptionTests {
+    @Test func respectsPausesAndClipEnd() {
+        let input = [
+            CaptionWord(text: "Bună", time: 0, end: 0.33),
+            CaptionWord(text: "ziua", time: 0.35, end: 0.6),
+            CaptionWord(text: "HeyGluco", time: 1.4, end: 2.5)
+        ]
+        let cues = CaptionCue.group(input, duration: 2)
+        #expect(cues.map(\.text) == ["Bună ziua", "HeyGluco"])
+        #expect(cues.last?.end == 2)
+        #expect(CaptionCue.valid(cues, duration: 2))
+    }
+
+    @Test func retimesEditedText() {
+        var c = CaptionCue(start: 2, end: 4, text: "Dex Com", anchors: [0, 0.2])
+        #expect(c.activeWord(at: 2.6) == 1)
+        c.text = "Dexcom ONE+ și G7"
+        #expect(c.activeWord(at: 2.6) == 1)
+        #expect(c.activeWord(at: 3.9) == 3)
+        #expect(c.start == 2 && c.end == 4)
+    }
+
+    @Test func rejectsInvalidCaptions() {
+        let c = CaptionCue(start: 1, end: 2, text: "Șase ore")
+        #expect(!CaptionCue.valid([c, c], duration: 3))
+        #expect(!CaptionCue.valid([c], duration: 1.5))
+        #expect(!CaptionCue.valid([CaptionCue(start: 0, end: 1, text: " ")], duration: 1))
+    }
+
+    @Test func upgradePreservesSettings() throws {
+        let old = Data(#"{"showsGluco":true,"returnCoverSeconds":2.4}"#.utf8)
+        let settings = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(!settings.autoCaptions)
+        #expect(settings.showsGluco)
+        #expect(settings.returnCoverSeconds == 2.4)
+    }
+}

@@ -34,6 +34,9 @@ struct CameraScreen: View {
             if let model {
                 content(for: model)
                     .disabled(model.screenStep != .camera)
+                    .fullScreenCover(item: Binding(get: { model.captionClip }, set: { _ in })) { clip in
+                        CaptionEditor(clip: clip) { model.closeCaptions(clip) }
+                    }
                 if model.screenStep != .camera {
                     screenPanel(model)
                 }
