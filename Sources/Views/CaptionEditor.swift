@@ -893,9 +893,22 @@ private extension CaptionEditor {
                 generator.videoComposition = try composition(asset)
                 generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 15)
                 generator.requestedTimeToleranceAfter = .zero
-                let result = try await generator.image(at: time)
+                // Keep the generator and its mutable composition on the main actor.
+                // Only the completed frame crosses the callback boundary.
+                defer { withExtendedLifetime(generator) {} }
+                let frame: CGImage = try await withCheckedThrowingContinuation { continuation in
+                    generator.generateCGImageAsynchronously(for: time) { image, _, failure in
+                        if let image {
+                            continuation.resume(returning: image)
+                        } else if let failure {
+                            continuation.resume(throwing: failure)
+                        } else {
+                            continuation.resume(throwing: CaptionProblem("No frame available for this cover."))
+                        }
+                    }
+                }
                 try Task.checkCancellation()
-                guard let data = UIImage(cgImage: result.image).jpegData(compressionQuality: 0.96)
+                guard let data = UIImage(cgImage: frame).jpegData(compressionQuality: 0.96)
                 else { throw CaptionProblem("Cannot create the cover.") }
                 outputFile = StudioDocument(data, name: "HeyGluco-cover.jpg", kind: .jpeg)
                 showingFile = true
