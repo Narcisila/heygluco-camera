@@ -227,7 +227,7 @@ struct CameraScreen: View {
         .overlay(alignment: .bottomTrailing) {
             if model.layout.showsGluco {
                 let edge = min(stage.width, stage.height)
-                Image("Gluco").resizable().scaledToFit()
+                GlucoBadge(animated: model.layout.animatesGluco)
                     .frame(width: edge * LayoutMetrics.glucoWidth)
                     .padding(edge * LayoutMetrics.glucoInset)
                     .allowsHitTesting(false)
@@ -436,5 +436,22 @@ struct CameraScreen: View {
             return CGSize(width: container.width, height: heightForFullWidth)
         }
         return CGSize(width: container.height * aspect, height: container.height)
+    }
+}
+
+struct GlucoBadge: View {
+    let animated: Bool
+    @State private var start = Date()
+
+    var body: some View {
+        if animated && !GlucoWave.shared.frames.isEmpty {
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { context in
+                let index = GlucoWave.index(at: context.date.timeIntervalSince(start))
+                Image(decorative: GlucoWave.shared.frames[index], scale: 1)
+                    .resizable().scaledToFit()
+            }
+        } else {
+            Image("Gluco").resizable().scaledToFit()
+        }
     }
 }

@@ -83,6 +83,7 @@ struct LayoutConfiguration: Equatable, Codable, Sendable {
     /// picture-in-picture layouts, which encode this in the layout case itself.
     var soloSource: CameraSource
     var showsGluco = false
+    var animatesGluco = false
     var pip: PiPPlacement
 
     init(

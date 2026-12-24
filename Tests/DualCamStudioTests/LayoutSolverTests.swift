@@ -1,3 +1,4 @@
+import Foundation
 import AVFoundation
 import CoreGraphics
 import Testing
@@ -259,5 +260,29 @@ struct ScreenGeometryTests {
                 }
             }
         }
+    }
+}
+
+@Suite("Gluco overlay")
+struct GlucoOverlayTests {
+    @Test func waveTiming() {
+        #expect(GlucoWave.index(at: 0) == 0)
+        #expect(GlucoWave.index(at: 2) == 30)
+        #expect(GlucoWave.index(at: 3.999) == 59)
+        #expect(GlucoWave.index(at: 4) == 0)
+        #expect(GlucoWave.index(at: 8.1) == 1)
+        #expect(GlucoWave.index(at: .nan) == 0)
+    }
+
+    @Test func previousSettingsAndWaveChoice() throws {
+        let old = Data(#"{"showsGluco":true}"#.utf8)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(settings.showsGluco)
+        #expect(!settings.animatesGluco)
+        settings.animatesGluco = true
+        let saved = try JSONEncoder().encode(settings)
+        let loaded = try JSONDecoder().decode(AppSettings.self, from: saved)
+        #expect(loaded.initialLayoutConfiguration.animatesGluco)
+        #expect(loaded.initialLayoutConfiguration.showsGluco)
     }
 }

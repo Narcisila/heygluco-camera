@@ -35,13 +35,21 @@ struct SettingsScreen: View {
                             .accessibilityHidden(true)
                         Text("HeyGluco Camera").font(.headline).foregroundStyle(Theme.cream)
                         Spacer()
-                        Image("Gluco").resizable().scaledToFit().frame(height: 58)
+                        GlucoBadge(animated: store.settings.showsGluco && store.settings.animatesGluco).frame(height: 58)
                             .accessibilityHidden(true)
                     }
                     Toggle("Gluco on video", isOn: $store.settings.showsGluco)
                         .accessibilityIdentifier("settings.gluco")
+                    if store.settings.showsGluco {
+                        Picker("Gluco style", selection: $store.settings.animatesGluco) {
+                            Text("Static").tag(false)
+                            Text("Wave").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("settings.glucoStyle")
+                    }
                 } footer: {
-                    Text("Adds Gluco to the bottom right of the preview and the saved video. Original camera streams stay clean.")
+                    Text("Gluco appears in the lower-right corner of the saved video, including screen recordings. Original camera streams stay clean.")
                 }
                 recordingSection(store: $store)
                 behaviourSection(store: $store)

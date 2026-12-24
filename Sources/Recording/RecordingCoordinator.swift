@@ -25,6 +25,7 @@ final class RecordingCoordinator: @unchecked Sendable {
     let plan: RecordingPlan
 
     private let compositor: FrameCompositor
+    private var firstFrameTime: CMTime?
     private let fileStore: RecordingFileStore
     private let audioSettings: AudioWriterSettings
 
@@ -193,7 +194,10 @@ final class RecordingCoordinator: @unchecked Sendable {
 
         let state = Log.signposter.beginInterval("composeFrame")
         let solution = LayoutSolver.solve(layout, containerAspect: plan.containerAspect)
-        compositor.compose(buffers: latestBuffers, solution: solution, showsGluco: layout.showsGluco, into: destination)
+        if firstFrameTime == nil { firstFrameTime = time }
+        let elapsed = CMTimeSubtract(time, firstFrameTime ?? time).seconds
+        compositor.compose(buffers: latestBuffers, solution: solution, showsGluco: layout.showsGluco,
+                           waveTime: layout.animatesGluco ? elapsed : nil, into: destination)
         Log.signposter.endInterval("composeFrame", state)
 
         merged.append(pixelBuffer: destination, at: time)

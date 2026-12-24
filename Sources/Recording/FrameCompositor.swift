@@ -1,3 +1,4 @@
+import ImageIO
 import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -27,6 +28,16 @@ final class FrameCompositor {
     let outputSize: CGSize
 
     private let gluco: CIImage?
+    private lazy var waveFrames: [CIImage] = {
+        let edge = min(outputSize.width, outputSize.height)
+        let width = edge * LayoutMetrics.glucoWidth
+        let pad = edge * LayoutMetrics.glucoInset
+        let transform = CGAffineTransform(translationX: outputSize.width - width - pad, y: pad)
+        return GlucoWave.shared.frames.map { frame in
+            let scale = width / CGFloat(frame.width)
+            return CIImage(cgImage: frame).transformed(by: transform.scaledBy(x: scale, y: scale))
+        }
+    }()
     private let context: CIContext
     private let backgroundColor: CIImage
 
@@ -82,6 +93,7 @@ final class FrameCompositor {
         buffers: [CameraSource: CVPixelBuffer],
         solution: LayoutSolution,
         showsGluco: Bool = false,
+        waveTime: TimeInterval? = nil,
         into destination: CVPixelBuffer
     ) {
         var image = backgroundColor
@@ -92,7 +104,13 @@ final class FrameCompositor {
             image = draw(buffer, placement: placement, over: image)
         }
 
-        if showsGluco, let gluco { image = gluco.composited(over: image) }
+        if showsGluco {
+            if let waveTime, !waveFrames.isEmpty {
+                image = waveFrames[GlucoWave.index(at: waveTime)].composited(over: image)
+            } else if let gluco {
+                image = gluco.composited(over: image)
+            }
+        }
         context.render(
             image,
             to: destination,
@@ -161,5 +179,38 @@ final class FrameCompositor {
         guard let image = generator.outputImage?.cropped(to: rect) else { return nil }
         cachedMask = (rect, radius, image)
         return image
+    }
+}
+
+/// 10 columns, six rows, sampled every fourth source frame from
+/// gluco-animation-wave-hand.json. The transparent canvas is fixed across poses.
+/// Only immutable CGImages are shared between the UI, video queue and exporter.
+final class GlucoWave: @unchecked Sendable {
+    static let shared = GlucoWave()
+    static let period: TimeInterval = 4
+    let frames: [CGImage]
+
+    private init() {
+        frames = Self.loadFrames()
+    }
+
+    private static func loadFrames() -> [CGImage] {
+        guard let url = Bundle.main.url(forResource: "GlucoWave", withExtension: "png"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let sheet = CGImageSourceCreateImageAtIndex(source, 0,
+                [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+              sheet.width == 2400, sheet.height == 1608 else { return [] }
+        var result: [CGImage] = []
+        for i in 0..<60 {
+            let rect = CGRect(x: (i % 10) * 240, y: (i / 10) * 268, width: 240, height: 268)
+            guard let frame = sheet.cropping(to: rect) else { return [] }
+            result.append(frame)
+        }
+        return result
+    }
+
+    static func index(at seconds: TimeInterval) -> Int {
+        guard seconds.isFinite, seconds > 0 else { return 0 }
+        return min(59, Int(seconds.truncatingRemainder(dividingBy: period) * 15))
     }
 }
