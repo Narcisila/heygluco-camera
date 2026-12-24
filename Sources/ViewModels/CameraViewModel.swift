@@ -49,6 +49,8 @@ final class CameraViewModel {
 
     // MARK: - Published state
 
+    var captionClip: CaptionClip?
+    private var preparingEditor = false
     private(set) var status: CaptureStatus
     private(set) var toast: ToastMessage?
     private(set) var focusIndicator: FocusIndicator?
@@ -261,7 +263,7 @@ final class CameraViewModel {
             ]))
             // PhotoLibraryService moves the output on success. Keep the sources
             // if saving failed so there is still a recovery path.
-            if !FileManager.default.fileExists(atPath: output.path(percentEncoded: false)) {
+            if captionClip?.url == output || !FileManager.default.fileExists(atPath: output.path(percentEncoded: false)) {
                 for part in pieces { store.removeIfPresent(part) }
             }
         } catch {
@@ -358,6 +360,7 @@ final class CameraViewModel {
 
     func handleForegrounding() {
         inBackground = false
+        guard captionClip == nil else { return }
         if screenStep == .capturing { endScreen(); return }
         if screenStep == .returning { resumeAfterScreen(); return }
         guard screenStep == .camera || screenStep == .exporting else { return }
@@ -392,7 +395,7 @@ final class CameraViewModel {
     var isRecording: Bool { status.recording.isActive }
 
     var canToggleRecording: Bool {
-        screenStep == .camera && status.phase.isRunning && !status.recording.isTransitioning
+        captionClip == nil && !preparingEditor && screenStep == .camera && status.phase.isRunning && !status.recording.isTransitioning
     }
 
     var formattedDuration: String {
@@ -703,7 +706,31 @@ final class CameraViewModel {
     private func save(_ result: RecordingResult) async {
         guard !result.files.isEmpty else { return }
 
-        let failures = await appEnvironment.photoLibrary.save(videosAt: result.files.map(\.url))
+        let urls = result.files.map(\.url)
+        var failures: [(url: URL, error: RecordingError)] = []
+        if settingsStore.settings.autoCaptions, !LaunchArgument.isUITesting,
+           let merged = result.files.first(where: { $0.kind == .merged }), !inBackground {
+            preparingEditor = true
+            defer { preparingEditor = false }
+            // Keep a playable file until the editor closes, without reading Photos.
+            do {
+                try await appEnvironment.photoLibrary.save(videoAt: merged.url, deletingSource: false)
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("Captions-\(UUID().uuidString).mov")
+                let file: URL
+                do {
+                    try FileManager.default.moveItem(at: merged.url, to: temp)
+                    file = temp
+                } catch { file = merged.url }
+                engine.stop()
+                captionClip = CaptionClip(url: file)
+            } catch {
+                failures.append((merged.url, error))
+            }
+            let other = await appEnvironment.photoLibrary.save(videosAt: urls.filter { $0 != merged.url })
+            failures.append(contentsOf: other)
+        } else {
+            failures = await appEnvironment.photoLibrary.save(videosAt: urls)
+        }
         appEnvironment.storage.refresh()
 
         if failures.isEmpty {
@@ -727,6 +754,14 @@ final class CameraViewModel {
                 )
             )
         }
+    }
+
+    func closeCaptions(_ clip: CaptionClip) {
+        guard captionClip?.id == clip.id else { return }
+        captionClip = nil
+        // Only presented after Photos confirms ownership of an independent copy.
+        appEnvironment.fileStore.removeIfPresent(clip.url)
+        if !inBackground { restartCamera() }
     }
 
     private func savedDetail(for result: RecordingResult) -> String {

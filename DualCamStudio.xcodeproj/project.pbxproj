@@ -15,12 +15,17 @@
 		11CB2188ED764CDA3C61068C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A378ED96FC2728633BE12C43 /* Assets.xcassets */; };
 		AABBCD000000000000000000 /* Gluco.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000000 /* Gluco.png */; };
 		AABBCD000000000000000012 /* GlucoWave.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000012 /* GlucoWave.png */; };
+		C130A0000000000000000005 /* InstrumentSans-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = C130B0000000000000000005 /* InstrumentSans-OFL.txt */; };
+		C130A0000000000000000004 /* InstrumentSans_700Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C130B0000000000000000004 /* InstrumentSans_700Bold.ttf */; };
+		C130A0000000000000000003 /* InstrumentSans_600SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C130B0000000000000000003 /* InstrumentSans_600SemiBold.ttf */; };
+		C130A0000000000000000002 /* InstrumentSans_400Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C130B0000000000000000002 /* InstrumentSans_400Regular.ttf */; };
 		AABBCD000000000000000001 /* HeyMark.png in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000001 /* HeyMark.png */; };
 		AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = EABBCD000000000000000002 /* ThirdPartyNotices.txt */; };
 		131CE918BE405B1E4F5FBF17 /* CapturePlanLadder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AC548172EEA5C51082B6FA /* CapturePlanLadder.swift */; };
 		13E0E00F04992545F0BC6754 /* RecordingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */; };
 		BB1000000000000000000000 /* ScreenSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2000000000000000000000 /* ScreenSession.swift */; };
 		BB1000000000000000000001 /* TakeExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2000000000000000000001 /* TakeExporter.swift */; };
+		C130A0000000000000000000 /* Captions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C130B0000000000000000000 /* Captions.swift */; };
 		1A1C4295987E4002E0B53F46 /* FormatDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6347AE4026793EDD3247DB66 /* FormatDescriptor.swift */; };
 		1AA4AB5227373944A3FCD137 /* LayoutPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006B7291FC7BD91DD8E35CE9 /* LayoutPicker.swift */; };
 		1D024EA273D72622EECB730A /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 642279478824E26F92E75FFC /* AppEnvironment.swift */; };
@@ -55,6 +60,7 @@
 		B1835772676476A12FFDDA4E /* MultiCamFormatSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 447786E0B5159C2B0FF7A48E /* MultiCamFormatSelector.swift */; };
 		B56F050116F648C932EE5970 /* ThermalMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83FCA69D415F92C18A825152 /* ThermalMonitor.swift */; };
 		C236523CDBBF38912E5ED3BE /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ECA9D1B7DA86440109FC6D6 /* SettingsScreen.swift */; };
+		C130A0000000000000000001 /* CaptionEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C130B0000000000000000001 /* CaptionEditor.swift */; };
 		C71B4AE30ABB81EA5BA0631A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6AE52D2E0C0171A5BB0E0BF /* Theme.swift */; };
 		C9B0E85449D14E382654497F /* CaptureEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0787417EB23D4C3C4EE9542C /* CaptureEngine.swift */; };
 		CC7B1151D11C5874CC39AD1E /* PermissionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B74D47A2A9D7CD2CD6B0F15 /* PermissionService.swift */; };
@@ -113,6 +119,7 @@
 		58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingCoordinator.swift; sourceTree = "<group>"; };
 		BB2000000000000000000000 /* ScreenSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSession.swift; sourceTree = "<group>"; };
 		BB2000000000000000000001 /* TakeExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TakeExporter.swift; sourceTree = "<group>"; };
+		C130B0000000000000000000 /* Captions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Captions.swift; sourceTree = "<group>"; };
 		5B74D47A2A9D7CD2CD6B0F15 /* PermissionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionService.swift; sourceTree = "<group>"; };
 		6347AE4026793EDD3247DB66 /* FormatDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatDescriptor.swift; sourceTree = "<group>"; };
 		642279478824E26F92E75FFC /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
@@ -126,6 +133,7 @@
 		7BFE779656C6896B1A9A1A1E /* CameraScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraScreen.swift; sourceTree = "<group>"; };
 		7C4942267A9121B248C6536B /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioSessionController.swift; sourceTree = "<group>"; };
 		7ECA9D1B7DA86440109FC6D6 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
+		C130B0000000000000000001 /* CaptionEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionEditor.swift; sourceTree = "<group>"; };
 		7FF902975529402D56561D8A /* CaptureStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureStatus.swift; sourceTree = "<group>"; };
 		83FCA69D415F92C18A825152 /* ThermalMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalMonitor.swift; sourceTree = "<group>"; };
 		97825A57C7143476821C2E25 /* CaptureEngineProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureEngineProtocol.swift; sourceTree = "<group>"; };
@@ -133,6 +141,10 @@
 		A378ED96FC2728633BE12C43 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EABBCD000000000000000000 /* Gluco.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Gluco.png; sourceTree = "<group>"; };
 		EABBCD000000000000000012 /* GlucoWave.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = GlucoWave.png; sourceTree = "<group>"; };
+		C130B0000000000000000005 /* InstrumentSans-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = InstrumentSans-OFL.txt; sourceTree = "<group>"; };
+		C130B0000000000000000004 /* InstrumentSans_700Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InstrumentSans_700Bold.ttf; sourceTree = "<group>"; };
+		C130B0000000000000000003 /* InstrumentSans_600SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InstrumentSans_600SemiBold.ttf; sourceTree = "<group>"; };
+		C130B0000000000000000002 /* InstrumentSans_400Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = InstrumentSans_400Regular.ttf; sourceTree = "<group>"; };
 		EABBCD000000000000000001 /* HeyMark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = HeyMark.png; sourceTree = "<group>"; };
 		EABBCD000000000000000002 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		A4F4D2332F532B23F3802180 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
@@ -181,6 +193,7 @@
 				45B6A4F62DC84F16BB014F5E /* PermissionGateView.swift */,
 				B1B6CB3EFEC0AB9C06365915 /* RootView.swift */,
 				7ECA9D1B7DA86440109FC6D6 /* SettingsScreen.swift */,
+				C130B0000000000000000001 /* CaptionEditor.swift */,
 				E5DC35186216C52944E6DE9D /* UnsupportedDeviceView.swift */,
 			);
 			path = Views;
@@ -248,6 +261,10 @@
 				A378ED96FC2728633BE12C43 /* Assets.xcassets */,
 				EABBCD000000000000000000 /* Gluco.png */,
 				EABBCD000000000000000012 /* GlucoWave.png */,
+				C130B0000000000000000005 /* InstrumentSans-OFL.txt */,
+				C130B0000000000000000004 /* InstrumentSans_700Bold.ttf */,
+				C130B0000000000000000003 /* InstrumentSans_600SemiBold.ttf */,
+				C130B0000000000000000002 /* InstrumentSans_400Regular.ttf */,
 				EABBCD000000000000000001 /* HeyMark.png */,
 				EABBCD000000000000000002 /* ThirdPartyNotices.txt */,
 			);
@@ -330,6 +347,7 @@
 				58C495A704178D1333ED1CD3 /* RecordingCoordinator.swift */,
 				BB2000000000000000000000 /* ScreenSession.swift */,
 				BB2000000000000000000001 /* TakeExporter.swift */,
+				C130B0000000000000000000 /* Captions.swift */,
 				69D8E72F050AC0349C34F654 /* RecordingPlan.swift */,
 			);
 			path = Recording;
@@ -474,6 +492,10 @@
 				11CB2188ED764CDA3C61068C /* Assets.xcassets in Resources */,
 				AABBCD000000000000000000 /* Gluco.png in Resources */,
 				AABBCD000000000000000012 /* GlucoWave.png in Resources */,
+				C130A0000000000000000005 /* InstrumentSans-OFL.txt in Resources */,
+				C130A0000000000000000004 /* InstrumentSans_700Bold.ttf in Resources */,
+				C130A0000000000000000003 /* InstrumentSans_600SemiBold.ttf in Resources */,
+				C130A0000000000000000002 /* InstrumentSans_400Regular.ttf in Resources */,
 				AABBCD000000000000000001 /* HeyMark.png in Resources */,
 				AABBCD000000000000000002 /* ThirdPartyNotices.txt in Resources */,
 			);
@@ -546,11 +568,13 @@
 				13E0E00F04992545F0BC6754 /* RecordingCoordinator.swift in Sources */,
 				BB1000000000000000000000 /* ScreenSession.swift in Sources */,
 				BB1000000000000000000001 /* TakeExporter.swift in Sources */,
+				C130A0000000000000000000 /* Captions.swift in Sources */,
 				D74FAEB4BFA64938B6B3E7CC /* RecordingFileStore.swift in Sources */,
 				0F2274D7685482AF5F687F47 /* RecordingHUD.swift in Sources */,
 				96C7B0243861D944534CF993 /* RecordingPlan.swift in Sources */,
 				D267D5E2F71A5CEB4605DCE5 /* RootView.swift in Sources */,
 				C236523CDBBF38912E5ED3BE /* SettingsScreen.swift in Sources */,
+				C130A0000000000000000001 /* CaptionEditor.swift in Sources */,
 				A073D71A7E123F1B09725E66 /* SettingsStore.swift in Sources */,
 				DDDED63581EBA20C1C63FD19 /* StorageMonitor.swift in Sources */,
 				C71B4AE30ABB81EA5BA0631A /* Theme.swift in Sources */,
@@ -679,7 +703,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				OTHER_LDFLAGS = "$(inherited)";
 				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;
@@ -822,7 +846,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				OTHER_LDFLAGS = "$(inherited)";
 				PRODUCT_BUNDLE_IDENTIFIER = ro.heygluco.camera;
 				PRODUCT_MODULE_NAME = DualCamStudio;

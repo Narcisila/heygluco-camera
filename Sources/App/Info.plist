@@ -28,6 +28,14 @@
 		<string>screen-capture</string>
 		<string>audio</string>
 	</array>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Generate Romanian captions from your recording. If you choose Apple speech processing, audio may be sent to Apple.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>InstrumentSans_400Regular.ttf</string>
+		<string>InstrumentSans_600SemiBold.ttf</string>
+		<string>InstrumentSans_700Bold.ttf</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>HeyGluco Camera uses both cameras so you can switch between selfie and rear views while recording.</string>
 	<key>NSMicrophoneUsageDescription</key>

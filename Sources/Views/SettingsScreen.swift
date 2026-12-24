@@ -52,6 +52,14 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("Drag Gluco on the camera preview before recording. The same placement applies to screen recordings. Original camera streams stay clean.")
                 }
+                Section {
+                    Toggle("Auto Captions", isOn: $store.settings.autoCaptions)
+                        .accessibilityIdentifier("settings.autoCaptions")
+                } header: {
+                    Text("Romanian captions")
+                } footer: {
+                    Text("Open Edit Captions after saving the original. Recognition runs on device when supported. Apple processing requires a separate choice. Export saves a second video.")
+                }
                 recordingSection(store: $store)
                 if #available(iOS 27.0, *) {
                     ReturnCoverSettings(seconds: $store.settings.returnCoverSeconds)
