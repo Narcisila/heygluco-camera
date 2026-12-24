@@ -269,10 +269,11 @@ final class CaptionPainter: @unchecked Sendable {
         cache.countLimit = 18
     }
 
-    func composition(for asset: AVAsset) -> AVVideoComposition {
-        AVVideoComposition(asset: asset, applyingCIFiltersWithHandler: { [self] request in
+    func composition(for asset: AVAsset, format: StudioFormat = .original, fill: Bool = false) throws -> AVVideoComposition {
+        let render = AVVideoComposition(asset: asset, applyingCIFiltersWithHandler: { [self] request in
             let time = request.compositionTime.seconds
-            let image = product.first(where: { time >= $0.start && time < $0.end })?.apply(request.sourceImage, time: time) ?? request.sourceImage
+            let frame = format.frame(request.sourceImage, fill: fill)
+            let image = product.first(where: { time >= $0.start && time < $0.end })?.apply(frame, time: time) ?? frame
             let rect = image.extent
             guard time.isFinite, let index = index(at: time) else {
                 request.finish(with: image, context: nil)
@@ -296,6 +297,12 @@ final class CaptionPainter: @unchecked Sendable {
             let badge = strip.transformed(by: CGAffineTransform(translationX: x.rounded(), y: y.rounded()))
             request.finish(with: badge.composited(over: image).cropped(to: rect), context: nil)
         })
+        guard let size = format.size else { return render }
+        guard let resized = render.mutableCopy() as? AVMutableVideoComposition else {
+            throw CaptionProblem("Cannot change video size.")
+        }
+        resized.renderSize = size
+        return resized
     }
 
     private func index(at time: Double) -> Int? {
@@ -417,5 +424,50 @@ struct ProductLayer: Sendable {
         let y = rect.minY + (rect.height - badge.extent.height) * (1 - position)
         return badge.transformed(by: .init(translationX: x.rounded(), y: y.rounded()))
             .composited(over: original).cropped(to: rect)
+    }
+}
+
+enum StudioFormat: String, CaseIterable, Sendable {
+    case original = "Original", portrait = "9:16", landscape = "16:9", square = "1:1", feed = "4:5"
+
+    var size: CGSize? {
+        switch self {
+        case .original: return nil
+        case .portrait: return CGSize(width: 1080, height: 1920)
+        case .landscape: return CGSize(width: 1920, height: 1080)
+        case .square: return CGSize(width: 1080, height: 1080)
+        case .feed: return CGSize(width: 1080, height: 1350)
+        }
+    }
+
+    func frame(_ input: CIImage, fill: Bool) -> CIImage {
+        guard let size, input.extent.width > 0, input.extent.height > 0 else { return input }
+        let target = CGRect(origin: .zero, size: size)
+        let x = size.width / input.extent.width
+        let y = size.height / input.extent.height
+        func centered(_ scale: CGFloat) -> CIImage {
+            input.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                tx: target.midX - input.extent.midX * scale, ty: target.midY - input.extent.midY * scale))
+        }
+        let full = centered(max(x, y)).cropped(to: target)
+        if fill || abs(x - y) < 0.00001 { return full }
+        let backdrop = full.clampedToExtent().applyingGaussianBlur(sigma: 28).cropped(to: target)
+            .applyingFilter("CIExposureAdjust", parameters: ["inputEV": -1.2])
+        return centered(min(x, y)).composited(over: backdrop).cropped(to: target)
+    }
+}
+
+enum StudioSRT {
+    static func stamp(_ ms: Int) -> String {
+        String(format: "%02d:%02d:%02d,%03d", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
+    }
+
+    static func encode(_ cues: [CaptionCue]) -> String {
+        cues.enumerated().map { index, cue in
+            let start = Int((cue.start * 1000).rounded())
+            let end = max(start + 1, Int((cue.end * 1000).rounded()))
+            let text = cue.text.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+            return "\(index + 1)\r\n\(stamp(start)) --> \(stamp(end))\r\n\(text)\r\n\r\n"
+        }.joined()
     }
 }

@@ -19,6 +19,8 @@ struct SettingsScreen: View {
     @Environment(DeviceConditionMonitor.self) private var conditions
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage("social.editor") private var social = false
+    @AppStorage("social.guide") private var guide = StudioGuide.reels
     @AppStorage("product.editor") private var productEditor = false
     @State private var isConfirmingReset = false
 
@@ -67,6 +69,12 @@ struct SettingsScreen: View {
                     Text("Romanian captions")
                 } footer: {
                     Text("Open Edit Captions after saving the original. Recognition runs on device when supported. Apple processing requires a separate choice. Export saves a second video.")
+                }
+                Section {
+                    Toggle("Social Media Studio", isOn: $social)
+                    if social { StudioGuidePicker(guide: $guide) }
+                } footer: {
+                    Text("Open the editor after recording. Guides approximate platform controls and stay out of exports.")
                 }
                 Section {
                     Toggle("Product Overlay", isOn: $productEditor)

@@ -20,6 +20,8 @@ struct CameraScreen: View {
     @State private var model: CameraViewModel?
     @State private var isShowingSettings = false
 
+    @AppStorage("social.editor") private var social = false
+    @AppStorage("social.guide") private var guide = StudioGuide.reels
     @State private var reader = PromptPlayback()
     @AppStorage("prompt.enabled") private var promptEnabled = false
 
@@ -168,6 +170,9 @@ struct CameraScreen: View {
                 composedPreview(for: model, in: stage)
                     .frame(width: stage.width, height: stage.height)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .overlay {
+                        if social && model.screenStep == .camera { StudioGuideView(guide: guide) }
+                    }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .overlay(alignment: .topLeading) {

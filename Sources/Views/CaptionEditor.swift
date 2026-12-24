@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import UniformTypeIdentifiers
 import CoreImage
 @preconcurrency import Speech
 
@@ -7,6 +8,15 @@ import CoreImage
 struct CaptionEditor: View {
     let clip: CaptionClip
     let close: () -> Void
+    @AppStorage("social.editor") private var social = false
+    @AppStorage("social.guide") private var guide = StudioGuide.reels
+    @State private var format = StudioFormat.original
+    @State private var fill = false
+    @State private var savedFormat = StudioFormat.original
+    @State private var savedFill = false
+    @State private var aspect: CGFloat = 0
+    @State private var outputFile: StudioDocument?
+    @State private var showingFile = false
     @AppStorage("product.editor") private var productEditor = false
     @State private var shopLoading = false
     @State private var card = ProductDeck()
@@ -28,7 +38,7 @@ struct CaptionEditor: View {
 
     private var valid: Bool {
         guard !shopLoading, duration > 0, !card.enabled || card.valid(duration) else { return false }
-        return cues.isEmpty ? card.enabled : CaptionCue.valid(cues, duration: duration)
+        return cues.isEmpty ? (card.enabled || social) : CaptionCue.valid(cues, duration: duration)
     }
     private var local: Bool { RomanianCaptions.recognizer()?.supportsOnDeviceRecognition == true }
     private var busy: Bool { work != nil }
@@ -42,12 +52,12 @@ struct CaptionEditor: View {
                     VStack(spacing: 0) { video.frame(height: 228); controls }
                 }
             }
-            .navigationTitle("Edit Captions")
+            .navigationTitle(social ? "Social Media Studio" : "Edit Captions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        if (cues.isEmpty || exported == cues) && (savedCard == card || (savedCard == nil && !card.enabled)) { close() } else { confirmClose = true }
+                        if format == savedFormat && fill == savedFill && (cues.isEmpty || exported == cues) && (savedCard == card || (savedCard == nil && !card.enabled)) { close() } else { confirmClose = true }
                     }.disabled(busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -72,15 +82,30 @@ struct CaptionEditor: View {
         }
         .tint(Theme.teal)
         .interactiveDismissDisabled()
+        .fileExporter(isPresented: $showingFile, document: outputFile,
+                      contentType: outputFile?.kind ?? .data,
+                      defaultFilename: outputFile?.name ?? "HeyGluco") { result in
+            switch result {
+            case .success: status = "File saved."
+            case .failure(let error): status = error.localizedDescription
+            }
+            outputFile = nil
+        }
         .task {
             do {
                 let asset = AVURLAsset(url: clip.url)
                 let length = try await asset.load(.duration)
                 guard length.isNumeric, length.seconds > 0 else { throw CaptionProblem("Invalid clip duration.") }
+                if let track = try await asset.loadTracks(withMediaType: .video).first {
+                    let size = try await track.load(.naturalSize)
+                    let transform = try await track.load(.preferredTransform)
+                    let bounds = CGRect(origin: .zero, size: size).applying(transform)
+                    if bounds.height > 0 { aspect = bounds.width / bounds.height }
+                }
                 duration = length.seconds
                 player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 status = "Original saved in Photos. Review names, numbers and units before export."
-                if !clip.transcribe { status = "Original saved. Add a product below and preview before export." }
+                if !clip.transcribe { status = "Original saved. Preview your edits before export." }
                 else if !local {
                     status = "On-device Romanian is unavailable. Tap Generate for Apple processing, or add captions manually. Original saved in Photos."
                 } else if SFSpeechRecognizer.authorizationStatus() != .denied {
@@ -95,6 +120,11 @@ struct CaptionEditor: View {
         VideoPlayer(player: player)
             .background(Color.black)
             .frame(maxWidth: .infinity)
+            .overlay {
+                if social && aspect > 0 {
+                    StudioGuideView(guide: guide).aspectRatio(aspect, contentMode: .fit)
+                }
+            }
     }
 
     private var controls: some View {
@@ -120,6 +150,7 @@ struct CaptionEditor: View {
                 }
             }
             Group {
+                if social && duration > 0 { studioControls.disabled(shopLoading) }
                 if productEditor && duration > 0 {
                     DeckPanel(deck: $card, loading: $shopLoading, duration: duration, playhead: { player.currentTime().seconds }) {
                         preview(from: card.scheduled.first?.start ?? 0)
@@ -220,6 +251,7 @@ struct CaptionEditor: View {
         let item = AVPlayerItem(asset: asset)
         do { item.videoComposition = try composition(asset) }
         catch { status = error.localizedDescription; return }
+        if let size = item.videoComposition?.renderSize, size.height > 0 { aspect = size.width / size.height }
         player.replaceCurrentItem(with: item)
         player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         if play { player.play() }
@@ -238,7 +270,7 @@ struct CaptionEditor: View {
                                             position: entry.position, scale: card.scale, fade: card.fade))
             }
         }
-        return CaptionPainter(cues, style: style, position: position, product: product).composition(for: asset)
+        return try CaptionPainter(cues, style: style, position: position, product: product).composition(for: asset, format: format, fill: fill)
     }
 
     private func export() {
@@ -264,10 +296,21 @@ struct CaptionEditor: View {
                 guard abs(length.seconds - duration) < 0.25, !videos.isEmpty,
                       originalSound.isEmpty || !sounds.isEmpty else { throw CaptionProblem("The exported file is incomplete.") }
                 try Task.checkCancellation()
+                if let expected = format.size, let track = videos.first {
+                    let actual = try await track.load(.naturalSize)
+                    let transform = try await track.load(.preferredTransform)
+                    let bounds = CGRect(origin: .zero, size: actual).applying(transform)
+                    guard abs(bounds.width - expected.width) < 1, abs(bounds.height - expected.height) < 1 else {
+                        throw CaptionProblem("Unexpected video size. Try Original or another format.")
+                    }
+                }
+                try Task.checkCancellation()
                 saving = true
                 try await PhotoLibraryService().save(videoAt: output)
                 exported = cues
                 savedCard = card
+                savedFormat = format
+                savedFill = fill
                 status = "Edited copy saved in Photos. Your original is unchanged."
             } catch { status = Task.isCancelled ? "Export cancelled." : error.localizedDescription }
         }
@@ -709,5 +752,127 @@ private struct DeckPanel: View {
         let source = index
         deck.items.swapAt(source, target)
         selected = target
+    }
+}
+
+enum StudioGuide: String, CaseIterable {
+    case off = "Off", reels = "Instagram Reels", tiktok = "TikTok", shorts = "YouTube Shorts"
+
+    // Editorial margins, not platform guarantees.
+    var margins: (top: CGFloat, right: CGFloat, bottom: CGFloat) {
+        switch self {
+        case .off: return (0, 0, 0)
+        case .reels: return (0.14, 0.16, 0.26)
+        case .tiktok: return (0.12, 0.19, 0.24)
+        case .shorts: return (0.10, 0.18, 0.22)
+        }
+    }
+}
+
+struct StudioGuidePicker: View {
+    @Binding var guide: StudioGuide
+    var body: some View {
+        Picker("Safe area", selection: $guide) {
+            ForEach(StudioGuide.allCases, id: \.rawValue) { Text($0.rawValue).tag($0) }
+        }
+    }
+}
+
+struct StudioGuideView: View {
+    let guide: StudioGuide
+    var body: some View {
+        Canvas { context, size in
+            guard guide != .off else { return }
+            let m = guide.margins
+            let safe = CGRect(x: size.width * 0.07, y: size.height * m.top,
+                              width: size.width * (0.93 - m.right),
+                              height: size.height * (1 - m.top - m.bottom))
+            var shade = Path(CGRect(origin: .zero, size: size))
+            shade.addRect(safe)
+            context.fill(shade, with: .color(.black.opacity(0.27)), style: FillStyle(eoFill: true))
+            context.stroke(Path(safe), with: .color(.white.opacity(0.88)),
+                           style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct StudioDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let bytes: Data
+    let name: String
+    let kind: UTType
+    init(_ bytes: Data, name: String, kind: UTType) {
+        self.bytes = bytes
+        self.name = name
+        self.kind = kind
+    }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.init(data, name: "HeyGluco", kind: .data)
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: bytes)
+    }
+}
+
+private extension CaptionEditor {
+    var studioControls: some View {
+        Section {
+            Picker("Video format", selection: $format) {
+                ForEach(StudioFormat.allCases, id: \.rawValue) { Text($0.rawValue).tag($0) }
+            }
+            if format != .original {
+                Picker("Framing", selection: $fill) {
+                    Text("Fit + blur").tag(false)
+                    Text("Center crop").tag(true)
+                }.pickerStyle(.segmented)
+                if fill { Text("Check the edges for cropped faces, Gluco or screen content.").font(.footnote) }
+            }
+            StudioGuidePicker(guide: $guide)
+            Button("Preview at playhead", systemImage: "play.rectangle") {
+                preview(from: playheadTime, play: false)
+            }.disabled(!valid)
+            Button("Save cover · JPEG", systemImage: "photo") { makeCover() }.disabled(!valid)
+            Button("Export captions · SRT", systemImage: "captions.bubble") {
+                player.pause()
+                outputFile = StudioDocument(Data(StudioSRT.encode(cues).utf8),
+                    name: "HeyGluco.srt", kind: UTType(filenameExtension: "srt") ?? .data)
+                showingFile = true
+            }.disabled(!CaptionCue.valid(cues, duration: duration))
+        } header: {
+            Text("Social Media Studio")
+        } footer: {
+            Text("Tap Preview after changes. Pause on a frame to save it with your edits. Dashed guides are approximate and never exported.")
+        }
+    }
+
+    var playheadTime: Double {
+        let t = player.currentTime().seconds
+        return t.isFinite ? min(max(0, t), max(0, duration - 0.01)) : 0
+    }
+
+    func makeCover() {
+        guard !busy && valid else { return }
+        player.pause()
+        let time = CMTime(seconds: playheadTime, preferredTimescale: 60000)
+        progress = "Preparing cover…"
+        work = Task { @MainActor in
+            defer { work = nil }
+            do {
+                let asset = AVURLAsset(url: clip.url)
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.videoComposition = try composition(asset)
+                generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 15)
+                generator.requestedTimeToleranceAfter = .zero
+                let result = try await generator.image(at: time)
+                try Task.checkCancellation()
+                guard let data = UIImage(cgImage: result.image).jpegData(compressionQuality: 0.96)
+                else { throw CaptionProblem("Cannot create the cover.") }
+                outputFile = StudioDocument(data, name: "HeyGluco-cover.jpg", kind: .jpeg)
+                showingFile = true
+            } catch {
+                status = Task.isCancelled ? "Cover cancelled." : error.localizedDescription
+            }
+        }
     }
 }
