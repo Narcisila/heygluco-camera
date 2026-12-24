@@ -197,7 +197,7 @@ final class RecordingCoordinator: @unchecked Sendable {
         if firstFrameTime == nil { firstFrameTime = time }
         let elapsed = CMTimeSubtract(time, firstFrameTime ?? time).seconds
         compositor.compose(buffers: latestBuffers, solution: solution, showsGluco: layout.showsGluco,
-                           waveTime: layout.animatesGluco ? elapsed : nil, into: destination)
+                           waveTime: layout.animatesGluco ? elapsed : nil, placement: layout.glucoPlacement, into: destination)
         Log.signposter.endInterval("composeFrame", state)
 
         merged.append(pixelBuffer: destination, at: time)

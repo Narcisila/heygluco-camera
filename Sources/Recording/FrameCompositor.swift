@@ -28,16 +28,7 @@ final class FrameCompositor {
     let outputSize: CGSize
 
     private let gluco: CIImage?
-    private lazy var waveFrames: [CIImage] = {
-        let edge = min(outputSize.width, outputSize.height)
-        let width = edge * LayoutMetrics.glucoWidth
-        let pad = edge * LayoutMetrics.glucoInset
-        let transform = CGAffineTransform(translationX: outputSize.width - width - pad, y: pad)
-        return GlucoWave.shared.frames.map { frame in
-            let scale = width / CGFloat(frame.width)
-            return CIImage(cgImage: frame).transformed(by: transform.scaledBy(x: scale, y: scale))
-        }
-    }()
+    private lazy var waveFrames: [CIImage] = GlucoWave.shared.frames.map { CIImage(cgImage: $0) }
     private let context: CIContext
     private let backgroundColor: CIImage
 
@@ -55,12 +46,7 @@ final class FrameCompositor {
         self.outputSize = outputSize
         if let url = Bundle.main.url(forResource: "Gluco", withExtension: "png"),
            let original = CIImage(contentsOf: url), original.extent.width > 0 {
-            let edge = min(outputSize.width, outputSize.height)
-            let width = edge * LayoutMetrics.glucoWidth
-            let scale = width / original.extent.width
-            let pad = edge * LayoutMetrics.glucoInset
-            self.gluco = original.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                .transformed(by: CGAffineTransform(translationX: outputSize.width - width - pad, y: pad))
+            self.gluco = original
         } else {
             self.gluco = nil
         }
@@ -94,6 +80,7 @@ final class FrameCompositor {
         solution: LayoutSolution,
         showsGluco: Bool = false,
         waveTime: TimeInterval? = nil,
+        placement: GlucoPlacement = GlucoPlacement(),
         into destination: CVPixelBuffer
     ) {
         var image = backgroundColor
@@ -105,10 +92,23 @@ final class FrameCompositor {
         }
 
         if showsGluco {
-            if let waveTime, !waveFrames.isEmpty {
-                image = waveFrames[GlucoWave.index(at: waveTime)].composited(over: image)
-            } else if let gluco {
-                image = gluco.composited(over: image)
+            let frame = waveTime.flatMap { time -> CIImage? in
+                guard !self.waveFrames.isEmpty else { return nil }
+                return self.waveFrames[GlucoWave.index(at: time)]
+            }
+            if let source = frame ?? gluco {
+                let box = placement.rect(in: outputSize, animated: frame != nil, bottomOrigin: true)
+                let scale = box.width / source.extent.width
+                let transform = CGAffineTransform(translationX: box.minX, y: box.minY)
+                    .scaledBy(x: scale, y: scale)
+                var badge = source.transformed(by: transform)
+                let alpha = CGFloat(placement.bounded.opacity)
+                if alpha < 1 {
+                    badge = badge.applyingFilter("CIColorMatrix", parameters: [
+                        "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)
+                    ])
+                }
+                image = badge.composited(over: image)
             }
         }
         context.render(

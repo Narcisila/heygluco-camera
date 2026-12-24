@@ -47,9 +47,10 @@ struct SettingsScreen: View {
                         }
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("settings.glucoStyle")
+                        GlucoControls(placement: $store.settings.glucoPlacement, animated: store.settings.animatesGluco)
                     }
                 } footer: {
-                    Text("Gluco appears in the lower-right corner of the saved video, including screen recordings. Original camera streams stay clean.")
+                    Text("Drag Gluco on the camera preview before recording. The same placement applies to screen recordings. Original camera streams stay clean.")
                 }
                 recordingSection(store: $store)
                 behaviourSection(store: $store)
@@ -266,4 +267,47 @@ struct SettingsScreen: View {
     SettingsScreen(negotiated: .unknown)
         .environment(SettingsStore(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         .environment(DeviceConditionMonitor())
+}
+
+private struct GlucoControls: View {
+    @Binding var placement: GlucoPlacement
+    let animated: Bool
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GeometryReader { proxy in
+                let box = placement.rect(in: proxy.size, animated: animated)
+                ZStack {
+                    LinearGradient(colors: [Theme.cream, Theme.teal.opacity(0.35)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    GlucoBadge(animated: animated)
+                        .frame(width: box.width, height: box.height)
+                        .opacity(placement.opacity)
+                        .position(x: box.midX, y: box.midY)
+                }
+            }
+            .frame(height: 154)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                LabeledContent("Size", value: "\(Int((placement.width * 100).rounded()))%")
+                Slider(value: $placement.width, in: 0.08...0.30, step: 0.01)
+                    .accessibilityLabel("Gluco size")
+                    .accessibilityValue("\(Int((placement.width * 100).rounded())) percent")
+                    .accessibilityIdentifier("settings.glucoSize")
+            }
+            VStack(spacing: 4) {
+                LabeledContent("Opacity", value: "\(Int((placement.opacity * 100).rounded()))%")
+                Slider(value: $placement.opacity, in: 0.10...1, step: 0.05)
+                    .accessibilityLabel("Gluco opacity")
+                    .accessibilityValue("\(Int((placement.opacity * 100).rounded())) percent")
+                    .accessibilityIdentifier("settings.glucoOpacity")
+            }
+            Button("Reset size, opacity and position") { placement = GlucoPlacement() }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+                .accessibilityIdentifier("settings.resetGluco")
+        }
+        .padding(.vertical, 6)
+    }
 }

@@ -251,6 +251,7 @@ final class CameraViewModel {
         let output = store.directory.appending(path: "HeyGluco-\(UUID()).mov")
         do {
             let duration = try await TakeExporter.join(pieces, screen: demo, gluco: layout.showsGluco, animated: layout.animatesGluco,
+                                                       placement: layout.glucoPlacement,
                                                        destination: output)
             let bytes = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard bytes > 0 else { throw CocoaError(.fileWriteUnknown) }
@@ -379,6 +380,7 @@ final class CameraViewModel {
     /// Pushes changed settings into the running session.
     func applyLatestSettings() {
         appEnvironment.haptics.isEnabled = settingsStore.settings.hapticsEnabled
+        layout.glucoPlacement = settingsStore.settings.glucoPlacement.bounded
         layout.animatesGluco = settingsStore.settings.animatesGluco
         layout.showsGluco = settingsStore.settings.showsGluco
         engine.apply(settings: settingsStore.settings)

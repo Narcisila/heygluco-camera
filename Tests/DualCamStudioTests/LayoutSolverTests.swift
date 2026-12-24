@@ -286,3 +286,36 @@ struct GlucoOverlayTests {
         #expect(loaded.initialLayoutConfiguration.showsGluco)
     }
 }
+
+@Suite("Gluco placement")
+struct GlucoPlacementTests {
+    @Test func boundsAndOrigin() {
+        for size in [CGSize(width: 1080, height: 1920), CGSize(width: 1920, height: 1080)] {
+            for animated in [false, true] {
+                for width: CGFloat in [0.08, 0.15, 0.30] {
+                    let p = GlucoPlacement(width: width)
+                    let r = p.rect(in: size, animated: animated)
+                    #expect(abs(size.width - r.maxX - 48.6) < 0.001)
+                    #expect(abs(size.height - r.maxY - 48.6) < 0.001)
+                    let corner = p.moved(by: CGSize(width: -5000, height: -5000), in: size, animated: animated)
+                    #expect(corner.x == 0 && corner.y == 0)
+                    let t = corner.rect(in: size, animated: animated)
+                    let b = corner.rect(in: size, animated: animated, bottomOrigin: true)
+                    #expect(abs(t.minY + b.maxY - size.height) < 0.001)
+                    #expect(t.minX == b.minX)
+                }
+            }
+        }
+    }
+
+    @Test func settingsMigration() throws {
+        let old = Data(#"{"showsGluco":true,"animatesGluco":true}"#.utf8)
+        var s = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(s.glucoPlacement == GlucoPlacement())
+        #expect(s.animatesGluco && s.showsGluco)
+        s.glucoPlacement = GlucoPlacement(x: 0.25, y: 0.5, width: 0.2, opacity: 0.6)
+        let bytes = try JSONEncoder().encode(s)
+        let saved = try JSONDecoder().decode(AppSettings.self, from: bytes)
+        #expect(saved.initialLayoutConfiguration.glucoPlacement == s.glucoPlacement)
+    }
+}

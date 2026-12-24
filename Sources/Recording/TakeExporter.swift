@@ -17,7 +17,7 @@ enum TakeGeometry {
 enum TakeExporter {
     // All camera clips already contain the optional watermark. Enable the
     // postprocessing pass exclusively on the screen instruction.
-    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, destination: URL) async throws -> TimeInterval {
+    static func join(_ urls: [URL], screen: URL?, gluco: Bool, animated: Bool = false, placement: GlucoPlacement = GlucoPlacement(), destination: URL) async throws -> TimeInterval {
         let movie = AVMutableComposition()
         guard let video = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               let voice = movie.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
@@ -57,7 +57,7 @@ enum TakeExporter {
             cursor = cursor + range.duration
         }
         let config = AVVideoComposition.Configuration(
-            animationTool: gluco && screen != nil ? mascot(canvas, animated: animated, start: screenStart) : nil,
+            animationTool: gluco && screen != nil ? mascot(canvas, animated: animated, placement: placement, start: screenStart) : nil,
             frameDuration: CMTime(value: 1, timescale: 30),
             instructions: instructions, renderSize: canvas)
         guard let export = AVAssetExportSession(asset: movie, presetName: AVAssetExportPresetHighestQuality)
@@ -75,7 +75,7 @@ enum TakeExporter {
         return actual.seconds
     }
 
-    private static func mascot(_ size: CGSize, animated: Bool, start: TimeInterval) -> AVVideoCompositionCoreAnimationTool? {
+    private static func mascot(_ size: CGSize, animated: Bool, placement: GlucoPlacement, start: TimeInterval) -> AVVideoCompositionCoreAnimationTool? {
         guard let url = Bundle.main.url(forResource: "Gluco", withExtension: "png"),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
@@ -85,9 +85,6 @@ enum TakeExporter {
         video.frame = parent.bounds
         parent.addSublayer(video)
         let logo = CALayer()
-        let edge = min(size.width, size.height)
-        let width = edge * LayoutMetrics.glucoWidth
-        let inset = edge * LayoutMetrics.glucoInset
         let frames: [CGImage] = animated ? GlucoWave.shared.frames : []
         let first = frames.first ?? image
         logo.contents = first
@@ -101,8 +98,8 @@ enum TakeExporter {
             wave.isRemovedOnCompletion = false
             logo.add(wave, forKey: "glucoWave")
         }
-        logo.frame = CGRect(x: size.width - width - inset, y: inset, width: width,
-                            height: width * CGFloat(first.height) / CGFloat(first.width))
+        logo.frame = placement.rect(in: size, animated: !frames.isEmpty, bottomOrigin: true)
+        logo.opacity = Float(placement.bounded.opacity)
         parent.addSublayer(logo)
         return AVVideoCompositionCoreAnimationTool(configuration:
             .init(postProcessingAsVideoLayer: video, containingLayer: parent))

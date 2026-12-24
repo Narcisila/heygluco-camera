@@ -224,14 +224,14 @@ struct CameraScreen: View {
             }
         }
         .frame(width: stage.width, height: stage.height)
-        .overlay(alignment: .bottomTrailing) {
+        .overlay {
             if model.layout.showsGluco {
-                let edge = min(stage.width, stage.height)
-                GlucoBadge(animated: model.layout.animatesGluco)
-                    .frame(width: edge * LayoutMetrics.glucoWidth)
-                    .padding(edge * LayoutMetrics.glucoInset)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                MovableGluco(stage: stage, animated: model.layout.animatesGluco,
+                             placement: model.layout.glucoPlacement,
+                             editable: model.status.recording == .idle && model.screenStep == .camera) { updated in
+                    guard model.status.recording == .idle else { return }
+                    settingsStore.settings.glucoPlacement = updated
+                }
             }
         }
         .contentShape(Rectangle())
@@ -453,5 +453,49 @@ struct GlucoBadge: View {
         } else {
             Image("Gluco").resizable().scaledToFit()
         }
+    }
+}
+
+private struct MovableGluco: View {
+    let stage: CGSize
+    let animated: Bool
+    let placement: GlucoPlacement
+    let editable: Bool
+    let save: (GlucoPlacement) -> Void
+    @GestureState private var translation: CGSize = .zero
+
+    var body: some View {
+        let current = placement.moved(by: editable ? translation : .zero, in: stage, animated: animated)
+        let box = current.rect(in: stage, animated: animated)
+        GlucoBadge(animated: animated)
+            .frame(width: box.width, height: box.height)
+            .opacity(current.opacity)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($translation) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        guard editable else { return }
+                        save(placement.moved(by: value.translation, in: stage, animated: animated))
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Gluco position")
+            .accessibilityAction(named: "Top left") { move(0, 0) }
+            .accessibilityAction(named: "Top right") { move(1, 0) }
+            .accessibilityAction(named: "Bottom left") { move(0, 1) }
+            .accessibilityAction(named: "Bottom right") { move(1, 1) }
+            .accessibilityHidden(!editable)
+            .allowsHitTesting(editable)
+            .position(x: box.midX, y: box.midY)
+    }
+
+    private func move(_ x: CGFloat, _ y: CGFloat) {
+        guard editable else { return }
+        var result = placement
+        result.x = x
+        result.y = y
+        save(result)
     }
 }

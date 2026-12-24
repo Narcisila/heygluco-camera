@@ -70,6 +70,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var saveIndividualStreams: Bool
     var showsGluco = false
     var animatesGluco = false
+    var glucoPlacement = GlucoPlacement()
 
     var keepScreenAwakeWhileRecording: Bool
     var hapticsEnabled: Bool
@@ -114,6 +115,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         )
         result.showsGluco = showsGluco
         result.animatesGluco = animatesGluco
+        result.glucoPlacement = glucoPlacement.bounded
         return result
     }
 }
@@ -150,5 +152,6 @@ extension AppSettings {
         )
         showsGluco = value(.showsGluco, false)
         animatesGluco = value(.animatesGluco, false)
+        glucoPlacement = value(.glucoPlacement, GlucoPlacement()).bounded
     }
 }
