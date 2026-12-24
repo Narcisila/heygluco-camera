@@ -374,3 +374,26 @@ struct CaptionTests {
         #expect(settings.returnCoverSeconds == 2.4)
     }
 }
+
+@Suite("Mirrored screen transitions")
+struct PairedTransitionTests {
+    @Test func reverseAndPreserveMiddle() throws {
+        for length in [0.6, 1, 2, 4, 6, 20] {
+            let pair = ReturnCover.pair(start: 3, length: length, before: 3, after: 3, first: 1.8, last: 1.8)
+            let a = try #require(pair.first)
+            let b = try #require(pair.last)
+            #expect(a.reversed && !b.reversed)
+            #expect(a.enter == b.exit && a.exit == b.enter && a.hold == b.hold)
+            #expect(abs(a.begin + a.enter - 3) < 0.0001)
+            #expect(b.begin - (a.begin + a.duration) >= length * 0.25 - 0.0001)
+        }
+    }
+
+    @Test func independentControls() {
+        let startOnly = ReturnCover.pair(start: 3, length: 10, before: 3, after: 0, first: 2, last: 2)
+        #expect(startOnly.count == 1 && startOnly.first?.reversed == true)
+        let endOnly = ReturnCover.pair(start: 3, length: 10, before: 3, after: 3, first: 0, last: 2)
+        #expect(endOnly.count == 1 && endOnly.first?.reversed == false)
+        #expect(ReturnCover.pair(start: 3, length: 10, before: 3, after: 3, first: 0, last: 0).isEmpty)
+    }
+}

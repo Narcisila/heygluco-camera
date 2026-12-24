@@ -71,6 +71,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var showsGluco = false
     var animatesGluco = false
     var glucoPlacement = GlucoPlacement()
+    var entryCoverSeconds: Double = 1.8
     var returnCoverSeconds: Double = 1.8
     var autoCaptions = false
 
@@ -156,6 +157,7 @@ extension AppSettings {
         animatesGluco = value(.animatesGluco, false)
         glucoPlacement = value(.glucoPlacement, GlucoPlacement()).bounded
         autoCaptions = value(.autoCaptions, false)
+        entryCoverSeconds = min(4, max(0, value(.entryCoverSeconds, 1.8)))
         returnCoverSeconds = min(4, max(0, value(.returnCoverSeconds, 1.8)))
     }
 }
