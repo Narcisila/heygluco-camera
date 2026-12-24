@@ -430,3 +430,51 @@ struct CaptionContinuityTests {
         #expect(words.count == 1)
     }
 }
+
+@Suite("Product carousel")
+struct ProductCarouselTests {
+    private func product(_ title: String, _ start: Double, _ end: Double) -> ShopCard {
+        var item = ShopCard()
+        item.name = title
+        item.start = start
+        item.end = end
+        return item
+    }
+
+    @Test func automaticTiming() {
+        var deck = ProductDeck()
+        deck.items = (1...5).map { product("Product \($0)", 0, 1) }
+        deck.mode = .auto
+        deck.offset = 2
+        deck.seconds = 3
+        #expect(deck.scheduled.map(\.start) == [2, 5, 8, 11, 14])
+        #expect(deck.valid(17))
+        #expect(!deck.valid(16.99))
+        deck.items.append(product("Extra", 1, 2))
+        #expect(!deck.valid(60))
+    }
+
+    @Test func manualOrderAndGaps() {
+        var deck = ProductDeck()
+        deck.mode = .manual
+        deck.items = [product("Last", 6, 9), product("First", 1, 4)]
+        #expect(deck.scheduled.map(\.name) == ["First", "Last"])
+        #expect(deck.valid(10))
+        deck.items[1].end = 6
+        #expect(deck.valid(10))
+        deck.items[1].end = 6.1
+        #expect(!deck.valid(10))
+    }
+
+    @Test func singleProductAndQR() {
+        var deck = ProductDeck()
+        deck.items = [product("One", 0, 3), ShopCard()]
+        #expect(deck.scheduled.count == 1)
+        #expect(deck.valid(3))
+        deck.items[0].qr = true
+        deck.items[0].link = "https://example.org"
+        #expect(!deck.valid(3))
+        deck.items[0].link = "https://heygluco.ro/"
+        #expect(deck.valid(3))
+    }
+}

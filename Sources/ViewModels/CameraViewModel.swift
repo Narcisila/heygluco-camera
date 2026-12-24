@@ -709,7 +709,7 @@ final class CameraViewModel {
 
         let urls = result.files.map(\.url)
         var failures: [(url: URL, error: RecordingError)] = []
-        if settingsStore.settings.autoCaptions, !LaunchArgument.isUITesting,
+        if (settingsStore.settings.autoCaptions || UserDefaults.standard.bool(forKey: "product.editor")), !LaunchArgument.isUITesting,
            let merged = result.files.first(where: { $0.kind == .merged }), !inBackground {
             preparingEditor = true
             defer { preparingEditor = false }
@@ -723,7 +723,7 @@ final class CameraViewModel {
                     file = temp
                 } catch { file = merged.url }
                 engine.stop()
-                captionClip = CaptionClip(url: file, cuts: cuts)
+                captionClip = CaptionClip(url: file, cuts: cuts, transcribe: settingsStore.settings.autoCaptions)
             } catch {
                 failures.append((merged.url, error))
             }
